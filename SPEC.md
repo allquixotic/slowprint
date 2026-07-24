@@ -37,6 +37,7 @@
 10. App can start, stop, and restart listener without blocking main thread or leaving bound port/service registration.
 11. Persisted config decodes defensively. Invalid or obsolete choices fall back to supported defaults.
 12. Release pipeline verifies signature, submits notarization, staples ticket, and assesses artifact before success.
+13. Every app bundle declares and contains the slowprint ICNS resource, and the running app installs that image as its application icon for Dock and window identity.
 
 ## §V Verification
 
@@ -52,6 +53,7 @@
 10. `swift test`, release build, strict-concurrency compile, app bundle validation, and shell lint pass.
 11. Packaging dry run produces app, DMG, and PKG without secrets. Signed release path requires environment identities and notary profile.
 12. Notarize mode without an Installer identity removes any same-version PKG before release work and leaves no PKG at that path; with an Installer identity it produces the signed, stapled PKG.
+13. Packaging test converts the checked-in 1024×1024 icon master into a multi-resolution ICNS, installs it in a temporary app bundle, and validates the declared icon resource.
 
 ## §T Tasks
 
@@ -71,3 +73,4 @@
 | ID | Date | Root cause | Recurrence guard |
 |---|---|---|---|
 | B1 | 2026-07-24 | Optional-PKG notarization skipped creation but did not remove a stale unsigned same-version PKG from `dist`. | V12 |
+| B2 | 2026-07-24 | The bundle declared no app icon and packaging copied no icon resource, so macOS used its generic executable icon. | V13 |

@@ -2,9 +2,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/scripts/lib/app_icon.sh"
 source "$ROOT/scripts/lib/release_artifacts.sh"
 MODE="${1:-bundle}"
-VERSION="${2:-0.1.0}"
+VERSION="${2:-0.1.1}"
 BUILD_DIR="$ROOT/build"
 DIST_DIR="$ROOT/dist"
 APP="$BUILD_DIR/slowprint.app"
@@ -12,6 +13,7 @@ DMG="$DIST_DIR/slowprint-${VERSION}.dmg"
 PKG="$DIST_DIR/slowprint-${VERSION}.pkg"
 APP_ZIP="$BUILD_DIR/slowprint-${VERSION}.zip"
 ENTITLEMENTS="$ROOT/packaging/slowprint.entitlements"
+APP_ICON_MASTER="$ROOT/packaging/assets/slowprint-app-icon-1024.png"
 CODESIGN_IDENTITY="${SLOWPRINT_CODESIGN_IDENTITY:-}"
 INSTALLER_IDENTITY="${SLOWPRINT_INSTALLER_IDENTITY:-}"
 NOTARY_PROFILE="${SLOWPRINT_NOTARY_PROFILE:-}"
@@ -50,6 +52,7 @@ build_bundle() {
   install -m 0644 "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
   install -m 0644 "$ROOT/THIRD_PARTY_NOTICES.md" \
     "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
+  install_macos_app_icon "$APP_ICON_MASTER" "$APP"
   plutil -replace CFBundleShortVersionString -string "$VERSION" \
     "$APP/Contents/Info.plist"
   plutil -replace CFBundleVersion -string "${SLOWPRINT_BUILD_NUMBER:-1}" \
@@ -57,6 +60,7 @@ build_bundle() {
   # Source downloads can carry quarantine/resource-fork xattrs. Strip them
   # before signing so PKG payloads contain no AppleDouble `._` sidecars.
   xattr -cr "$APP"
+  validate_macos_app_icon "$APP"
 
   if [[ -n "$CODESIGN_IDENTITY" ]]; then
     echo "Signing app with configured Developer ID Application identity…"

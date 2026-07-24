@@ -63,6 +63,7 @@ slowprint excludes itself from destination choices by stable ID, queue name, URI
 | `SlowprintCUPS` | Configured destination discovery, capabilities, submission, status |
 | `CCUPSBridge` | Small ownership-audited C bridge over system libcups |
 | `SlowprintApp` | SwiftUI composition, configuration, service lifecycle, live job state |
+| `packaging/assets` | Original 1024×1024 app-icon master used to generate the release ICNS |
 
 Strict Swift 6 concurrency checking is enabled. UI state stays on `MainActor`; listener, CUPS, PDF work, polling, and pacing use actors and asynchronous tasks.
 
@@ -114,12 +115,12 @@ Then export local identity/profile names:
 export SLOWPRINT_CODESIGN_IDENTITY='Developer ID Application: …'
 export SLOWPRINT_INSTALLER_IDENTITY='Developer ID Installer: …'
 export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
-just release 0.1.0
+just release 0.1.1
 ```
 
-`just notarize 0.1.0` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
+`just notarize 0.1.1` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
 
-`just release 0.1.0` requires all three variables and produces both notarized containers. The release path signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+`just release 0.1.1` requires all three variables and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
 
 Apple notarization also requires the Developer team’s current legal agreements to be accepted. `notarytool` reports that account-side condition directly; the build cannot bypass it.
 

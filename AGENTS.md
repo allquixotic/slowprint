@@ -54,6 +54,11 @@ just bundle
 
 Packaging changes also require unsigned `just dmg` and `just pkg`. Signed release requires local Developer ID credentials and `just release`.
 
+The canonical icon source is `packaging/assets/slowprint-app-icon-1024.png`.
+Keep it exactly 1024×1024. Packaging must generate the full ICNS, declare it
+through `CFBundleIconFile`, validate the bundled resource, and preserve the
+runtime Dock-icon assignment.
+
 ## Security
 
 - Never commit signing identities, team IDs, keychain passwords, notary passwords, API keys, printer credentials, or captured documents.
