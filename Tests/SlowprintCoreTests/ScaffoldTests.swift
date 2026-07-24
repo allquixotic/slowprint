@@ -3,5 +3,5 @@ import Testing
 
 @Test
 func coreModuleBuilds() {
-    #expect(SlowprintCoreModule.self == SlowprintCoreModule.self)
+    #expect(DuplexMode.simplex.isDuplex == false)
 }

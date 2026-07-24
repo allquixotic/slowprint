@@ -57,7 +57,7 @@
 | ID | Status | Goal |
 |---|---|---|
 | T1 | x | Create SwiftPM scaffold, system bridge, policy docs, license, and repo tooling. |
-| T2 | . | Implement typed core models, settings adapters, scheduling, payload ownership, and persistence. |
+| T2 | x | Implement typed core models, settings adapters, scheduling, payload ownership, and persistence. |
 | T3 | . | Implement IPP codec, HTTP server, Bonjour publication, and job registry. |
 | T4 | . | Implement PDFKit slicing, CUPS discovery/submission, and paced coordinator. |
 | T5 | . | Implement SwiftUI configuration, job monitoring, lifecycle, and destination controls. |
