@@ -73,6 +73,12 @@ int sp_cancel_job(
     char **error_message
 );
 
+int sp_ensure_local_printer(
+    const char *printer_name,
+    const char *device_uri,
+    char **error_message
+);
+
 void sp_free_error(char *error_message);
 
 #ifdef __cplusplus

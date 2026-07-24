@@ -10,7 +10,7 @@ The app is designed for TerraSlate and similar synthetic laser media, but it is 
 
 slowprint is a working alpha. Target platform is macOS 26 Tahoe with stable Swift 6.3.3. No compatibility work targets older systems.
 
-The listener, Bonjour discovery, PDF slicing, configured-printer enumeration, capability UI, paced coordinator, cancellation, user app bundle, DMG, and PKG paths are implemented. Automated tests never emit a physical page.
+The listener, automatic local-queue registration, Bonjour discovery, PDF slicing, configured-printer enumeration, capability UI, paced coordinator, cancellation, user app bundle, DMG, and PKG paths are implemented. Automated tests never emit a physical page.
 
 ## Why Swift, not Rust
 
@@ -24,14 +24,14 @@ Automator print plug-ins can add a PDF workflow to the print panel, but they rec
 
 slowprint instead runs a driverless IPP endpoint in the user app:
 
-1. Add advertised `slowprint` once in macOS Printers & Scanners.
+1. Launch slowprint; it registers a local `slowprint` queue with macOS automatically.
 2. Select a real destination and pacing settings in slowprint.
 3. Print to `slowprint` from Preview or any other PDF-capable app.
 4. macOS sends the source document once.
 5. slowprint slices the next one- or two-page child PDF in memory.
 6. slowprint submits that child with in-process CUPS APIs, waits for terminal job state, delays, and repeats.
 
-No runtime shell script, `lp`, `osascript`, Python process, legacy PPD, or kernel extension is involved. Build and release scripts use Apple’s command-line developer tools, but the installed app does not.
+Queue registration uses CUPS’s driverless local-printer operation directly and requires neither administrator access nor a privileged installer. No runtime shell script, `lp`, `lpadmin`, `osascript`, Python process, legacy PPD, or kernel extension is involved. Build and release scripts use Apple’s command-line developer tools, but the installed app does not.
 
 ## Duplex pacing
 
@@ -115,12 +115,12 @@ Then export local identity/profile names:
 export SLOWPRINT_CODESIGN_IDENTITY='Developer ID Application: …'
 export SLOWPRINT_INSTALLER_IDENTITY='Developer ID Installer: …'
 export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
-just release 0.1.2
+just release 0.1.3
 ```
 
-`just notarize 0.1.2` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
+`just notarize 0.1.3` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
 
-`just release 0.1.2` requires all three variables and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+`just release 0.1.3` requires all three variables and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
 
 Apple notarization also requires the Developer team’s current legal agreements to be accepted. `notarytool` reports that account-side condition directly; the build cannot bypass it.
 
@@ -128,12 +128,10 @@ Apple notarization also requires the Developer team’s current legal agreements
 
 1. Launch slowprint and select a real destination.
 2. Choose duplex, tray, paper type, quality, delay, and pacing basis.
-3. Start the virtual printer service.
-4. Open System Settings → Printers & Scanners → Add Printer.
-5. Select `slowprint` from the Default/IP list. Use AirPrint/IPP Everywhere.
-6. Print to `slowprint` from Preview.
+3. Wait for the sidebar to report that the virtual printer is running.
+4. Print to `slowprint` from Preview. It is added to the macOS printer list automatically on first launch.
 
-The app must be running while its virtual printer is used. Enable Launch at Login in the app for unattended availability.
+The app must be running while its virtual printer is used. Enable Launch at Login in the app for unattended availability. Slowprint persists its local listener address so the same macOS queue remains valid across restarts. If another, unrelated queue already owns the exact name `slowprint`, the app reports the conflict instead of replacing it.
 
 ## Current intentional limits
 

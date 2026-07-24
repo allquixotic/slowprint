@@ -83,7 +83,7 @@ struct SlowprintSettingsView: View {
                 Toggle("Launch slowprint at login", isOn: launchAtLoginBinding)
             } footer: {
                 Text(
-                    "Add “slowprint” once in System Settings → Printers & Scanners. Keep this app running while printing to it."
+                    "The slowprint queue is added automatically. Keep this app running while printing to it."
                 )
             }
         }

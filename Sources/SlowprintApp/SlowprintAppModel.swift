@@ -46,9 +46,13 @@ final class SlowprintAppModel {
     @ObservationIgnored private let registry = IPPJobRegistry()
     @ObservationIgnored private let server = IPPHTTPServer()
     @ObservationIgnored private let publisher = BonjourPrinterPublisher()
+    @ObservationIgnored private let queueRegistrar = AutomaticQueueRegistrar(
+        backend: CUPSLocalPrinterRegistrationBackend()
+    )
     @ObservationIgnored private let coordinator: PrintCoordinator
     @ObservationIgnored private let printerService: IPPPrinterService
     @ObservationIgnored private let serviceUUID: UUID
+    @ObservationIgnored private var servicePort: Int
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
@@ -69,6 +73,8 @@ final class SlowprintAppModel {
             serviceUUID = uuid
             defaults.set(uuid.uuidString.lowercased(), forKey: "slowprint.serviceUUID")
         }
+        let storedPort = defaults.integer(forKey: "slowprint.servicePort")
+        servicePort = (1 ... 65_535).contains(storedPort) ? storedPort : 0
 
         let newCoordinator = PrintCoordinator(
             configurationStore: store,
@@ -165,13 +171,22 @@ final class SlowprintAppModel {
         do {
             let endpoint = try await server.start(
                 configuration: IPPServerConfiguration(
+                    port: servicePort,
                     memoryBodyLimitBytes: configuration.memorySpoolLimitBytes
                 ),
                 processor: IPPRequestProcessor(service: printerService)
             )
-            let host = ProcessInfo.processInfo.hostName
-            await printerService.setPrinterURI(
-                "ipp://\(host):\(endpoint.port)\(endpoint.resourcePath)"
+            if servicePort == 0 {
+                servicePort = endpoint.port
+                UserDefaults.standard.set(endpoint.port, forKey: "slowprint.servicePort")
+            }
+            let deviceURI = "ipp://localhost:\(endpoint.port)\(endpoint.resourcePath)"
+            await printerService.setPrinterURI(deviceURI)
+            try await queueRegistrar.ensure(
+                LocalPrinterRegistration(
+                    name: "slowprint",
+                    deviceURI: deviceURI
+                )
             )
             publisher.publish(
                 name: configuration.serviceName,
@@ -180,6 +195,13 @@ final class SlowprintAppModel {
             )
             serviceState = .running(port: endpoint.port)
         } catch {
+            publisher.stop()
+            do {
+                try await server.stop()
+            } catch {
+                report(error)
+            }
+            await queueRegistrar.invalidate()
             serviceState = .failed(error.localizedDescription)
             report(error)
         }
@@ -189,6 +211,7 @@ final class SlowprintAppModel {
         publisher.stop()
         do {
             try await server.stop()
+            await queueRegistrar.invalidate()
             serviceState = .stopped
         } catch {
             serviceState = .failed(error.localizedDescription)

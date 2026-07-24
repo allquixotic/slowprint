@@ -9,6 +9,7 @@
 5. Expose duplex, input tray, media type, and quality. Allow printer adapters to add settings.
 6. Install per user without admin when possible. Produce signed, notarized DMG and PKG.
 7. Use Swift 6.3 stable, strict concurrency, typed models, SwiftUI, PDFKit, CUPS, and nonblocking network I/O.
+8. Register the slowprint queue automatically so it appears in standard macOS print dialogs without a manual System Settings step.
 
 ## §C Constraints
 
@@ -22,6 +23,7 @@
 8. Signing credentials come only from keychain or environment. Repository contains no identity, team ID, password, or API key.
 9. Long work runs outside `MainActor`. UI updates run on `MainActor`.
 10. Repository changes preserve Apache-2.0 licensing and SwiftPM reproducibility.
+11. Runtime queue registration uses the in-process CUPS local-printer API. It must not require administrator rights, a privileged installer script, or a spawned `lpadmin` process.
 
 ## §I Invariants
 
@@ -39,6 +41,7 @@
 12. Release pipeline verifies signature, submits notarization, staples ticket, and assesses artifact before success.
 13. Every app bundle declares and contains the slowprint ICNS resource, and the running app installs that image as its application icon for Dock and window identity.
 14. Pause duration uses one native numeric Stepper labeled `Seconds`, aligned as a standard Form row, constrained to 0–3,600 seconds, with no duplicate visible unit label.
+15. The IPP listener persists its assigned TCP port across launches. Queue creation is idempotent: an existing queue with the same name and device URI succeeds, while a conflicting queue produces an actionable error and is never overwritten.
 
 ## §V Verification
 
@@ -56,6 +59,7 @@
 12. Notarize mode without an Installer identity removes any same-version PKG before release work and leaves no PKG at that path; with an Installer identity it produces the signed, stapled PKG.
 13. Packaging test converts the checked-in 1024×1024 icon master into a multi-resolution ICNS, installs it in a temporary app bundle, and validates the declared icon resource.
 14. Source regression test requires the formatted, bounded native Stepper and rejects the nested titled TextField or a separate lowercase `seconds` label.
+15. Mocked tests cover first registration, duplicate registration, retry after failure, and changed registration. An installed-app test verifies one queue remains usable across an app restart on the persisted port.
 
 ## §T Tasks
 
@@ -69,6 +73,7 @@
 | T6 | x | Implement mocks and full unit/integration test suite. |
 | T7 | x | Implement bootstrap, user install, app/DMG/PKG build, signing, notarization, and release checks. |
 | T8 | x | Verify clean build/tests/artifacts and finish user/contributor documentation. |
+| T9 | x | Implement automatic unprivileged queue registration and stable listener addressing. (§I15, §V15) |
 
 ## §B Bugs
 
@@ -77,3 +82,4 @@
 | B1 | 2026-07-24 | Optional-PKG notarization skipped creation but did not remove a stale unsigned same-version PKG from `dist`. | V12 |
 | B2 | 2026-07-24 | The bundle declared no app icon and packaging copied no icon resource, so macOS used its generic executable icon. | V13 |
 | B3 | 2026-07-24 | A titled TextField nested inside LabeledContent rendered a second label in the value column, wrapping `Seconds` and duplicating a separate unit string. | V14 |
+| B4 | 2026-07-24 | Bonjour advertisement alone did not create a configured macOS print destination, so Preview had no guaranteed `slowprint` queue to enumerate. | V15 |

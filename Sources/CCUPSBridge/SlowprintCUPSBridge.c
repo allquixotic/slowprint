@@ -188,6 +188,118 @@ int sp_copy_printers(SPPrinterList *output, char **error_message) {
     return 1;
 }
 
+int sp_ensure_local_printer(
+    const char *printer_name,
+    const char *device_uri,
+    char **error_message
+) {
+    if (
+        printer_name == NULL || printer_name[0] == '\0'
+        || device_uri == NULL || device_uri[0] == '\0'
+    ) {
+        sp_set_error(error_message, "Printer name and device URI are required.");
+        return 0;
+    }
+
+    /*
+     * CUPS-Create-Local-Printer cannot replace an existing queue. Treat the
+     * exact queue as success so every launch can safely ensure registration.
+     */
+    cups_dest_t *existing = cupsGetNamedDest(
+        CUPS_HTTP_DEFAULT,
+        printer_name,
+        NULL
+    );
+    if (existing != NULL) {
+        const char *existing_uri = cupsGetOption(
+            "device-uri",
+            existing->num_options,
+            existing->options
+        );
+        int matches = existing_uri != NULL && strcmp(existing_uri, device_uri) == 0;
+        cupsFreeDests(1, existing);
+        if (matches) {
+            return 1;
+        }
+
+        char message[1024];
+        snprintf(
+            message,
+            sizeof(message),
+            "A printer named \"%s\" already exists with a different address. "
+            "Remove that printer in System Settings, then restart slowprint.",
+            printer_name
+        );
+        sp_set_error(error_message, message);
+        return 0;
+    }
+
+    ipp_t *request = ippNewRequest(IPP_OP_CUPS_CREATE_LOCAL_PRINTER);
+    if (request == NULL) {
+        sp_set_error(error_message, "Could not allocate the CUPS registration request.");
+        return 0;
+    }
+
+    ippAddString(
+        request,
+        IPP_TAG_OPERATION,
+        IPP_TAG_URI,
+        "printer-uri",
+        NULL,
+        "ipp://localhost:631/"
+    );
+    ippAddString(
+        request,
+        IPP_TAG_OPERATION,
+        IPP_TAG_NAME,
+        "requesting-user-name",
+        NULL,
+        cupsUser()
+    );
+    ippAddString(
+        request,
+        IPP_TAG_PRINTER,
+        IPP_TAG_NAME,
+        "printer-name",
+        NULL,
+        printer_name
+    );
+    ippAddString(
+        request,
+        IPP_TAG_PRINTER,
+        IPP_TAG_URI,
+        "device-uri",
+        NULL,
+        device_uri
+    );
+    ippAddString(
+        request,
+        IPP_TAG_PRINTER,
+        IPP_TAG_TEXT,
+        "printer-info",
+        NULL,
+        "slowprint paced virtual printer"
+    );
+
+    /* cupsDoRequest consumes request, including failure paths. */
+    ipp_t *response = cupsDoRequest(CUPS_HTTP_DEFAULT, request, "/");
+    if (response == NULL) {
+        sp_set_last_cups_error(error_message);
+        return 0;
+    }
+
+    ipp_status_t status = ippGetStatusCode(response);
+    if (status >= IPP_STATUS_ERROR_BAD_REQUEST) {
+        const char *status_message = ippErrorString(status);
+        sp_set_error(error_message, status_message);
+        ippDelete(response);
+        return 0;
+    }
+
+    ippDelete(response);
+    return 1;
+}
+
 void sp_free_printers(SPPrinterList *list) {
     if (list == NULL || list->items == NULL) {
         return;
