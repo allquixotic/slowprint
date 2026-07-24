@@ -19,7 +19,7 @@ public enum IPPOperation: UInt16, CaseIterable, Sendable {
     case getJobAttributes = 0x0009
     case getJobs = 0x000A
     case getPrinterAttributes = 0x000B
-    case identifyPrinter = 0x003F
+    case identifyPrinter = 0x003C
 }
 
 public enum IPPStatus: UInt16, Sendable {

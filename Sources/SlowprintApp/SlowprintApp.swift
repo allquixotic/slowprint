@@ -2,22 +2,30 @@ import SwiftUI
 
 @main
 struct SlowprintApp: App {
+    @State private var model = SlowprintAppModel()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .frame(minWidth: 720, minHeight: 520)
+            SlowprintContentView(model: model)
+                .frame(minWidth: 780, minHeight: 620)
+                .task {
+                    await model.start()
+                }
         }
         .windowResizability(.contentMinSize)
-    }
-}
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Refresh Printers") {
+                    Task { await model.refreshPrinters() }
+                }
+                .keyboardShortcut("r")
+            }
+        }
 
-private struct ContentView: View {
-    var body: some View {
-        ContentUnavailableView(
-            "slowprint",
-            systemImage: "printer.fill",
-            description: Text("Virtual printer service is being configured.")
-        )
-        .padding()
+        Settings {
+            SlowprintSettingsView(model: model)
+                .frame(width: 520)
+                .padding()
+        }
     }
 }

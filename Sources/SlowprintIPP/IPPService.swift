@@ -47,15 +47,18 @@ public actor IPPPrinterService {
     public let registry: IPPJobRegistry
     private let delegate: any IPPServiceDelegate
     private let serviceName: String
+    private let serviceUUID: UUID
     private var printerURI: String
 
     public init(
         serviceName: String,
+        serviceUUID: UUID = UUID(),
         printerURI: String = "ipp://localhost/ipp/print",
         registry: IPPJobRegistry = IPPJobRegistry(),
         delegate: any IPPServiceDelegate
     ) {
         self.serviceName = serviceName
+        self.serviceUUID = serviceUUID
         self.printerURI = printerURI
         self.registry = registry
         self.delegate = delegate
@@ -206,7 +209,23 @@ public actor IPPPrinterService {
             .init(name: "uri-security-supported", tag: .keyword, string: "none"),
             .init(name: "printer-name", tag: .nameWithoutLanguage, string: serviceName),
             .init(name: "printer-info", tag: .textWithoutLanguage, string: "slowprint paced virtual printer"),
+            .init(name: "printer-location", tag: .textWithoutLanguage, string: "This Mac"),
+            .init(
+                name: "printer-more-info",
+                tag: .uri,
+                string: "https://github.com/allquixotic/slowprint"
+            ),
+            .init(
+                name: "printer-up-time",
+                tag: .integer,
+                integer: Int32(clamping: Int(ProcessInfo.processInfo.systemUptime))
+            ),
             .init(name: "printer-make-and-model", tag: .textWithoutLanguage, string: "slowprint Virtual IPP Printer"),
+            .init(
+                name: "printer-uuid",
+                tag: .uri,
+                string: "urn:uuid:\(serviceUUID.uuidString.lowercased())"
+            ),
             .init(name: "printer-state", tag: .enumeration, integer: 3),
             .init(name: "printer-state-reasons", tag: .keyword, string: "none"),
             .init(name: "printer-is-accepting-jobs", boolean: true),
