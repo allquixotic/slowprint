@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT/scripts/lib/release_artifacts.sh"
 MODE="${1:-bundle}"
 VERSION="${2:-0.1.0}"
 BUILD_DIR="$ROOT/build"
@@ -131,6 +132,7 @@ require_release_credentials() {
 }
 
 notarize_artifacts() {
+  cleanup_optional_pkg_artifact "$PKG" "$INSTALLER_IDENTITY"
   require_command xcrun
   require_command ditto
 

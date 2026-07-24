@@ -51,6 +51,7 @@
 9. Integration test starts listener on loopback, sends Get-Printer-Attributes and Print-Job, and observes accepted job.
 10. `swift test`, release build, strict-concurrency compile, app bundle validation, and shell lint pass.
 11. Packaging dry run produces app, DMG, and PKG without secrets. Signed release path requires environment identities and notary profile.
+12. Notarize mode without an Installer identity removes any same-version PKG before release work and leaves no PKG at that path; with an Installer identity it produces the signed, stapled PKG.
 
 ## §T Tasks
 
@@ -66,3 +67,7 @@
 | T8 | x | Verify clean build/tests/artifacts and finish user/contributor documentation. |
 
 ## §B Bugs
+
+| ID | Date | Root cause | Recurrence guard |
+|---|---|---|---|
+| B1 | 2026-07-24 | Optional-PKG notarization skipped creation but did not remove a stale unsigned same-version PKG from `dist`. | V12 |

@@ -13,7 +13,10 @@ if rg -n 'Process\s*\(|/usr/bin/lp(stat|admin|options)?|osascript|python(3)?' So
   exit 1
 fi
 
-bash -n scripts/bootstrap.sh scripts/check.sh scripts/package.sh
+bash -n scripts/bootstrap.sh scripts/check.sh scripts/package.sh \
+  scripts/lib/release_artifacts.sh \
+  Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
+bash Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
 plutil -lint packaging/Info.plist packaging/slowprint.entitlements \
   packaging/PrivacyInfo.xcprivacy >/dev/null
 
