@@ -115,12 +115,12 @@ Then export local identity/profile names:
 export SLOWPRINT_CODESIGN_IDENTITY='Developer ID Application: …'
 export SLOWPRINT_INSTALLER_IDENTITY='Developer ID Installer: …'
 export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
-just release 0.1.1
+just release 0.1.2
 ```
 
-`just notarize 0.1.1` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
+`just notarize 0.1.2` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
 
-`just release 0.1.1` requires all three variables and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+`just release 0.1.2` requires all three variables and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
 
 Apple notarization also requires the Developer team’s current legal agreements to be accepted. `notarytool` reports that account-side condition directly; the build cannot bypass it.
 

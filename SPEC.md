@@ -38,6 +38,7 @@
 11. Persisted config decodes defensively. Invalid or obsolete choices fall back to supported defaults.
 12. Release pipeline verifies signature, submits notarization, staples ticket, and assesses artifact before success.
 13. Every app bundle declares and contains the slowprint ICNS resource, and the running app installs that image as its application icon for Dock and window identity.
+14. Pause duration uses one native numeric Stepper labeled `Seconds`, aligned as a standard Form row, constrained to 0–3,600 seconds, with no duplicate visible unit label.
 
 ## §V Verification
 
@@ -54,6 +55,7 @@
 11. Packaging dry run produces app, DMG, and PKG without secrets. Signed release path requires environment identities and notary profile.
 12. Notarize mode without an Installer identity removes any same-version PKG before release work and leaves no PKG at that path; with an Installer identity it produces the signed, stapled PKG.
 13. Packaging test converts the checked-in 1024×1024 icon master into a multi-resolution ICNS, installs it in a temporary app bundle, and validates the declared icon resource.
+14. Source regression test requires the formatted, bounded native Stepper and rejects the nested titled TextField or a separate lowercase `seconds` label.
 
 ## §T Tasks
 
@@ -74,3 +76,4 @@
 |---|---|---|---|
 | B1 | 2026-07-24 | Optional-PKG notarization skipped creation but did not remove a stale unsigned same-version PKG from `dist`. | V12 |
 | B2 | 2026-07-24 | The bundle declared no app icon and packaging copied no icon resource, so macOS used its generic executable icon. | V13 |
+| B3 | 2026-07-24 | A titled TextField nested inside LabeledContent rendered a second label in the value column, wrapping `Seconds` and duplicating a separate unit string. | V14 |

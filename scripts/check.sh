@@ -16,10 +16,12 @@ fi
 bash -n scripts/bootstrap.sh scripts/check.sh scripts/package.sh \
   scripts/lib/app_icon.sh \
   scripts/lib/release_artifacts.sh \
+  Tests/PackagingTests/TestV14_PauseSpinnerLayout.sh \
   Tests/PackagingTests/TestV13_AppIconPackaging.sh \
   Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
 bash Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
 bash Tests/PackagingTests/TestV13_AppIconPackaging.sh
+bash Tests/PackagingTests/TestV14_PauseSpinnerLayout.sh
 plutil -lint packaging/Info.plist packaging/slowprint.entitlements \
   packaging/PrivacyInfo.xcprivacy >/dev/null
 

@@ -40,19 +40,13 @@ struct SlowprintSettingsView: View {
                     }
                 }
 
-                LabeledContent("Pause") {
-                    HStack {
-                        TextField(
-                            "Seconds",
-                            value: delayBinding,
-                            format: .number.precision(.fractionLength(0 ... 1))
-                        )
-                        .frame(width: 90)
-                        .multilineTextAlignment(.trailing)
-                        Text("seconds")
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                Stepper(
+                    "Seconds",
+                    value: delayBinding,
+                    in: 0 ... 3_600,
+                    step: 1,
+                    format: .number.precision(.fractionLength(0 ... 1))
+                )
 
                 Picker("Apply pause", selection: pauseBasisBinding) {
                     ForEach(PauseBasis.allCases) { basis in
