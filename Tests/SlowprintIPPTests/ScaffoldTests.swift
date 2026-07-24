@@ -3,5 +3,10 @@ import Testing
 
 @Test
 func ippModuleBuilds() {
-    #expect(SlowprintIPPModule.self == SlowprintIPPModule.self)
+    let message = IPPMessage(
+        code: IPPOperation.getPrinterAttributes.rawValue,
+        requestID: 1,
+        groups: []
+    )
+    #expect(message.requestID == 1)
 }
