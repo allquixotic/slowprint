@@ -80,6 +80,23 @@ struct IPPServiceTests {
     }
 
     @Test
+    func validateJobAcceptsAttributesWithoutDocumentBytes() async {
+        let service = IPPPrinterService(
+            serviceName: "slowprint-test",
+            delegate: MockIPPDelegate()
+        )
+        let response = await service.handle(
+            request(
+                operation: .validateJob,
+                extraAttributes: [
+                    .init(name: "document-format", tag: .mimeMediaType, string: "application/pdf"),
+                ]
+            )
+        )
+        #expect(response.code == IPPStatus.successfulOK.rawValue)
+    }
+
+    @Test
     func unknownOperationReturnsOperationNotSupported() async {
         let service = IPPPrinterService(
             serviceName: "slowprint-test",

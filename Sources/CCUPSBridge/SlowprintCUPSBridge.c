@@ -111,9 +111,14 @@ static http_t *sp_connect(
     size_t resource_size,
     char **error_message
 ) {
+    /*
+     * Connect through the scheduler so configured USB, legacy driver, shared,
+     * and IPP queues all work. DEVICE would bypass the queue and only supports
+     * directly reachable IPP printers.
+     */
     http_t *http = cupsConnectDest(
         destination,
-        CUPS_DEST_FLAGS_DEVICE,
+        CUPS_DEST_FLAGS_NONE,
         30000,
         NULL,
         resource,
@@ -421,8 +426,8 @@ int sp_submit_pdf(
         created_job_id,
         title == NULL ? "slowprint sheet" : title,
         CUPS_FORMAT_PDF,
-        option_total,
-        options,
+        0,
+        NULL,
         1
     );
     if (http_status != HTTP_STATUS_CONTINUE) {

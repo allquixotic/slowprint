@@ -57,6 +57,7 @@ public struct IPPRequestProcessor: Sendable {
     }
 
     func process(_ storedBody: StoredHTTPBody) async -> Data {
+        let requestID = storedBody.requestIDHint
         do {
             let body = try storedBody.load()
             storedBody.cleanup()
@@ -65,7 +66,6 @@ public struct IPPRequestProcessor: Sendable {
             return try IPPCodec.encode(response)
         } catch {
             storedBody.cleanup()
-            let requestID = storedBody.requestIDHint
             let response = IPPMessage(
                 code: IPPStatus.clientErrorBadRequest.rawValue,
                 requestID: requestID,
@@ -208,6 +208,12 @@ private final class IPPHTTPHandler: ChannelInboundHandler, @unchecked Sendable {
     func errorCaught(context: ChannelHandlerContext, error: Error) {
         spool?.abort()
         context.close(promise: nil)
+    }
+
+    func channelInactive(context: ChannelHandlerContext) {
+        spool?.abort()
+        spool = nil
+        context.fireChannelInactive()
     }
 
     private func validate(_ head: HTTPRequestHead) -> Error? {

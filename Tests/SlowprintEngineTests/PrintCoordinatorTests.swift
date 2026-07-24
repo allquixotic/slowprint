@@ -23,7 +23,7 @@ struct PrintCoordinatorTests {
             submission(title: "Binder"),
             sourceJobID: sourceID
         )
-        let final = await waitForTerminal(fixture.coordinator, id: sourceID)
+        let final = try await waitForTerminal(fixture.coordinator, id: sourceID)
 
         #expect(final?.state == .completed)
         #expect(await fixture.slicer.requestedPages() == [[0, 1], [2]])
@@ -50,7 +50,7 @@ struct PrintCoordinatorTests {
             submission(title: "Failure"),
             sourceJobID: sourceID
         )
-        let final = await waitForTerminal(fixture.coordinator, id: sourceID)
+        let final = try await waitForTerminal(fixture.coordinator, id: sourceID)
 
         guard case .failed = final?.state else {
             Issue.record("Expected failed source state")
@@ -77,9 +77,9 @@ struct PrintCoordinatorTests {
             submission(title: "Cancel"),
             sourceJobID: sourceID
         )
-        await waitForFirstSubmission(fixture.destination)
+        try await waitForFirstSubmission(fixture.destination)
         try await fixture.coordinator.cancel(sourceJobID: sourceID)
-        let final = await waitForTerminal(fixture.coordinator, id: sourceID)
+        let final = try await waitForTerminal(fixture.coordinator, id: sourceID)
 
         #expect(final?.state == .cancelled)
         #expect(await fixture.destination.cancelledJobIDs() == ["1"])
@@ -109,7 +109,7 @@ struct PrintCoordinatorTests {
             submission(title: "Missing"),
             sourceJobID: sourceID
         )
-        let final = await waitForTerminal(coordinator, id: sourceID)
+        let final = try await waitForTerminal(coordinator, id: sourceID)
 
         guard case .failed = final?.state else {
             Issue.record("Expected missing destination failure")
@@ -165,7 +165,7 @@ struct PrintCoordinatorTests {
     private func waitForTerminal(
         _ coordinator: PrintCoordinator,
         id: SourceJobID
-    ) async -> SourceJobSnapshot? {
+    ) async throws -> SourceJobSnapshot? {
         for _ in 0 ..< 2_000 {
             if let snapshot = await coordinator.snapshots().first(where: { $0.id == id }) {
                 switch snapshot.state {
@@ -175,7 +175,7 @@ struct PrintCoordinatorTests {
                     break
                 }
             }
-            await Task.yield()
+            try await Task.sleep(for: .milliseconds(1))
         }
         Issue.record("Coordinator did not reach a terminal state")
         return nil
@@ -183,12 +183,12 @@ struct PrintCoordinatorTests {
 
     private func waitForFirstSubmission(
         _ destination: MockDestinationPrinter
-    ) async {
+    ) async throws {
         for _ in 0 ..< 2_000 {
             if await !destination.submissions().isEmpty {
                 return
             }
-            await Task.yield()
+            try await Task.sleep(for: .milliseconds(1))
         }
         Issue.record("Coordinator did not submit first destination job")
     }

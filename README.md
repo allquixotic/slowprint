@@ -8,7 +8,15 @@ The app is designed for TerraSlate and similar synthetic laser media, but it is 
 
 ## Status
 
-slowprint is under active initial development. Target platform is macOS 26 Tahoe with Swift 6.3. No compatibility work targets older systems.
+slowprint is a working alpha. Target platform is macOS 26 Tahoe with stable Swift 6.3.3. No compatibility work targets older systems.
+
+The listener, Bonjour discovery, PDF slicing, configured-printer enumeration, capability UI, paced coordinator, cancellation, user app bundle, DMG, and PKG paths are implemented. Automated tests never emit a physical page.
+
+## Why Swift, not Rust
+
+This decision was made before implementation. slowprint’s difficult boundaries are Apple-native: SwiftUI, PDFKit, ServiceManagement, Bonjour, hardened-runtime app packaging, and macOS’s bundled CUPS/Core Printing APIs. Swift calls those APIs directly with strict concurrency and ownership checking. Rust would still need substantial C and Objective-C bridging, while Slint would replace a native settings UI without improving IPP or print-system integration.
+
+SwiftNIO is the only non-system runtime dependency. It supplies a maintained, nonblocking HTTP transport; SwiftPM pins and resolves its exact reviewed version. PDF handling and destination submission stay in Apple/system APIs.
 
 ## Why a virtual IPP printer
 
@@ -23,7 +31,7 @@ slowprint instead runs a driverless IPP endpoint in the user app:
 5. slowprint slices the next one- or two-page child PDF in memory.
 6. slowprint submits that child with in-process CUPS APIs, waits for terminal job state, delays, and repeats.
 
-No runtime shell script, `lp`, `osascript`, Python process, legacy PPD, or kernel extension is involved.
+No runtime shell script, `lp`, `osascript`, Python process, legacy PPD, or kernel extension is involved. Build and release scripts use Apple’s command-line developer tools, but the installed app does not.
 
 ## Duplex pacing
 
@@ -41,7 +49,7 @@ The generic AirPrint adapter exposes:
 - paper / media type
 - print quality, including printer-reported draft/economy, normal, and high/best values
 
-Values come from the destination’s CUPS/IPP capabilities. Unknown values remain raw pass-through values instead of being guessed. HP aliases are localized by the HP adapter while preserving their original wire value.
+Values come from the destination’s CUPS/IPP capabilities. Unknown values remain raw pass-through values instead of being guessed. HP aliases are localized by the HP adapter while preserving their original wire value. Destination submission goes through the macOS CUPS scheduler, so configured USB, shared, legacy driver-backed, and driverless IPP printers can all participate.
 
 slowprint excludes itself from destination choices by stable ID, queue name, URI, service name, and make/model checks.
 
@@ -78,7 +86,7 @@ just test
 just bundle
 ```
 
-SwiftPM resolves exact SwiftNIO 2.101.3 automatically. All other runtime dependencies are Apple frameworks or system libraries.
+SwiftPM resolves exact SwiftNIO 2.101.3 automatically, including its resolved transitive versions in `Package.resolved`. All other runtime dependencies are Apple frameworks or system libraries.
 
 Useful recipes:
 
@@ -109,7 +117,11 @@ export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
 just release 0.1.0
 ```
 
-The release path builds, signs with hardened runtime and timestamp, verifies, creates DMG and PKG, signs them, submits them with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+`just notarize 0.1.0` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
+
+`just release 0.1.0` requires all three variables and produces both notarized containers. The release path signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+
+Apple notarization also requires the Developer team’s current legal agreements to be accepted. `notarytool` reports that account-side condition directly; the build cannot bypass it.
 
 ## First run
 
@@ -121,6 +133,14 @@ The release path builds, signs with hardened runtime and timestamp, verifies, cr
 6. Print to `slowprint` from Preview.
 
 The app must be running while its virtual printer is used. Enable Launch at Login in the app for unattended availability.
+
+## Current intentional limits
+
+- Source jobs must be PDF. slowprint advertises only `application/pdf`.
+- Copies are advertised as one because duplicating source copies has not yet been added to the scheduler.
+- Automatic duplex hardware cannot pause between front and back; impression mode scales the post-sheet pause.
+- slowprint routes to printers already configured in macOS. Printer discovery/setup remains Apple’s job.
+- The app must remain running; Launch at Login makes that practical.
 
 ## Add printer-specific support
 
@@ -145,7 +165,7 @@ Adapters describe settings; they do not submit jobs, parse IPP, own C pointers, 
 just test
 ```
 
-Tests use protocol mocks for destinations, capability providers, submitters, job monitors, PDF slicers, clocks, persistence, and service handlers. Loopback IPP tests do not print physical pages. Live-printer tests are opt-in and never part of default test run.
+Tests use protocol mocks for destinations, capability providers, submitters, job monitors, PDF slicers, clocks, persistence, and service handlers. Loopback IPP tests do not print physical pages. Default CUPS tests enumerate only; they never submit. Live physical-print tests are intentionally absent from the default suite.
 
 ## Security and privacy
 
@@ -157,4 +177,4 @@ Read [AGENTS.md](AGENTS.md) and [SPEC.md](SPEC.md). Keep changes modular, update
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

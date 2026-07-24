@@ -77,7 +77,9 @@ public enum PauseBasis: String, CaseIterable, Codable, Identifiable, Sendable {
 }
 
 public struct PacingDelay: Codable, Comparable, Hashable, Sendable {
-    public static let allowedRange: ClosedRange<Int64> = 0 ... 3_600_000
+    // Configuration UI caps one unit at one hour. Effective impression pacing
+    // can multiply that unit, so value type allows up to one day.
+    public static let allowedRange: ClosedRange<Int64> = 0 ... 86_400_000
 
     public let milliseconds: Int64
 
@@ -131,7 +133,7 @@ public enum SlowprintCoreError: Error, Equatable, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case let .invalidDelay(value):
-            "Delay \(value) ms is outside 0...3,600,000 ms."
+            "Delay \(value) ms is outside 0...86,400,000 ms."
         case .delayOverflow:
             "Calculated pacing delay overflowed."
         case let .invalidPageCount(count):

@@ -44,6 +44,7 @@ public actor PrintCoordinator: IPPServiceDelegate {
     private var runner: Task<Void, Never>?
     private var cancelledIDs: Set<SourceJobID> = []
     private var activeDestination: ActiveDestination?
+    private var activeSleep: Task<Void, Error>?
     private var snapshotsByID: [SourceJobID: SourceJobSnapshot] = [:]
 
     public init(
@@ -94,6 +95,7 @@ public actor PrintCoordinator: IPPServiceDelegate {
 
     public func cancel(sourceJobID: SourceJobID) async throws {
         cancelledIDs.insert(sourceJobID)
+        activeSleep?.cancel()
         if let activeDestination, activeDestination.sourceID == sourceJobID {
             try await destinationPrinter.cancel(
                 job: activeDestination.jobID,
@@ -204,7 +206,10 @@ public actor PrintCoordinator: IPPServiceDelegate {
                             milliseconds: sheet.delayAfter.milliseconds
                         )
                     )
-                    try await sleeper.sleep(for: sheet.delayAfter.duration)
+                    try await sleep(
+                        for: sheet.delayAfter.duration,
+                        sourceID: job.id
+                    )
                 }
             }
 
@@ -293,10 +298,27 @@ public actor PrintCoordinator: IPPServiceDelegate {
                 return
             case .cancelled, .aborted:
                 throw PrintCoordinatorError.destinationFailed(state)
+            case .unknown:
+                throw PrintCoordinatorError.destinationFailed(state)
             default:
-                try await sleeper.sleep(for: pollInterval)
+                try await sleep(for: pollInterval, sourceID: sourceID)
             }
         }
+    }
+
+    private func sleep(
+        for duration: Duration,
+        sourceID: SourceJobID
+    ) async throws {
+        try ensureNotCancelled(sourceID)
+        let sleeper = sleeper
+        let task = Task {
+            try await sleeper.sleep(for: duration)
+        }
+        activeSleep = task
+        defer { activeSleep = nil }
+        try await task.value
+        try ensureNotCancelled(sourceID)
     }
 
     private func ensureNotCancelled(_ sourceID: SourceJobID) throws {

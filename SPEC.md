@@ -63,6 +63,6 @@
 | T5 | x | Implement SwiftUI configuration, job monitoring, lifecycle, and destination controls. |
 | T6 | x | Implement mocks and full unit/integration test suite. |
 | T7 | x | Implement bootstrap, user install, app/DMG/PKG build, signing, notarization, and release checks. |
-| T8 | . | Verify clean build/tests/artifacts and finish user/contributor documentation. |
+| T8 | x | Verify clean build/tests/artifacts and finish user/contributor documentation. |
 
 ## §B Bugs

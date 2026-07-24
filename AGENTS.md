@@ -12,6 +12,7 @@ Rules apply to whole repository.
 - Never advertise document format unless decoder and tests support it.
 - Never treat job submission as physical completion. Wait for terminal destination state before pacing next child.
 - Keep automatic-duplex limitation explicit: printer controls interval between sides. Impression pacing multiplies post-sheet delay.
+- Connect configured destinations through CUPS scheduler, not directly to device. Direct device mode excludes USB, shared, and driver-backed queues.
 
 ## Architecture
 

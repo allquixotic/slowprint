@@ -33,6 +33,7 @@ build_bundle() {
   require_command swift
   require_command plutil
   require_command codesign
+  require_command xattr
   mkdir -p "$BUILD_DIR" "$DIST_DIR"
   rm -rf "$APP"
 
@@ -46,10 +47,15 @@ build_bundle() {
   install -m 0644 "$ROOT/packaging/PrivacyInfo.xcprivacy" \
     "$APP/Contents/Resources/PrivacyInfo.xcprivacy"
   install -m 0644 "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
+  install -m 0644 "$ROOT/THIRD_PARTY_NOTICES.md" \
+    "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
   plutil -replace CFBundleShortVersionString -string "$VERSION" \
     "$APP/Contents/Info.plist"
   plutil -replace CFBundleVersion -string "${SLOWPRINT_BUILD_NUMBER:-1}" \
     "$APP/Contents/Info.plist"
+  # Source downloads can carry quarantine/resource-fork xattrs. Strip them
+  # before signing so PKG payloads contain no AppleDouble `._` sidecars.
+  xattr -cr "$APP"
 
   if [[ -n "$CODESIGN_IDENTITY" ]]; then
     echo "Signing app with configured Developer ID Application identity…"
@@ -95,7 +101,7 @@ create_pkg() {
   if [[ -n "$INSTALLER_IDENTITY" ]]; then
     args+=(--sign "$INSTALLER_IDENTITY")
   fi
-  pkgbuild "${args[@]}" "$PKG"
+  COPYFILE_DISABLE=1 pkgbuild "${args[@]}" "$PKG"
   pkgutil --check-signature "$PKG" || {
     if [[ -n "$INSTALLER_IDENTITY" ]]; then
       exit 1

@@ -82,7 +82,7 @@ public actor IPPPrinterService {
             case .getPrinterAttributes:
                 return await printerAttributesResponse(to: request)
             case .validateJob:
-                try validatePrintRequest(request)
+                try validatePrintAttributes(request)
                 return response(to: request, status: .successfulOK)
             case .printJob:
                 return try await printJob(request)
@@ -154,15 +154,19 @@ public actor IPPPrinterService {
     }
 
     private func validatePrintRequest(_ request: IPPMessage) throws {
-        let format = request.attribute(named: "document-format")?.firstString
-            ?? "application/pdf"
-        guard format.caseInsensitiveCompare("application/pdf") == .orderedSame else {
-            throw IPPServiceError.unsupportedDocumentFormat(format)
-        }
+        try validatePrintAttributes(request)
         guard !request.document.isEmpty,
               request.document.prefix(1_024).range(of: Data("%PDF-".utf8)) != nil
         else {
             throw IPPServiceError.invalidRequest("Print-Job document is not a PDF.")
+        }
+    }
+
+    private func validatePrintAttributes(_ request: IPPMessage) throws {
+        let format = request.attribute(named: "document-format")?.firstString
+            ?? "application/pdf"
+        guard format.caseInsensitiveCompare("application/pdf") == .orderedSame else {
+            throw IPPServiceError.unsupportedDocumentFormat(format)
         }
     }
 
@@ -263,7 +267,7 @@ public actor IPPPrinterService {
             .init(
                 name: "copies-supported",
                 tag: .rangeOfInteger,
-                values: [.range(1 ... 999)]
+                values: [.range(1 ... 1)]
             ),
             .init(name: "copies-default", tag: .integer, integer: 1),
         ]

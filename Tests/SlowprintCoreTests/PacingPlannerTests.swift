@@ -90,7 +90,18 @@ struct PacingPlannerTests {
             try PacingDelay(milliseconds: -1)
         }
         #expect(throws: SlowprintCoreError.self) {
-            try PacingDelay(milliseconds: 3_600_001)
+            try PacingDelay(milliseconds: 86_400_001)
         }
+    }
+
+    @Test
+    func oneHourImpressionUnitCanDoubleForDuplex() throws {
+        let plan = try PacingPlanner.plan(
+            pageCount: 4,
+            duplex: .longEdge,
+            basis: .impression,
+            delay: try PacingDelay(seconds: 3_600)
+        )
+        #expect(plan.first?.delayAfter.milliseconds == 7_200_000)
     }
 }
