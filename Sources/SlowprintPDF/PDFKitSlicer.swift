@@ -2,7 +2,7 @@ import Foundation
 import PDFKit
 import SlowprintCore
 
-public enum PDFSlicerError: Error, LocalizedError, Sendable {
+public enum PDFSlicerError: Error, Equatable, LocalizedError, Sendable {
     case unreadableDocument
     case missingPage(Int)
     case couldNotCopyPage(Int)

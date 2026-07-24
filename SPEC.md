@@ -61,7 +61,7 @@
 | T3 | x | Implement IPP codec, HTTP server, Bonjour publication, and job registry. |
 | T4 | x | Implement PDFKit slicing, CUPS discovery/submission, and paced coordinator. |
 | T5 | x | Implement SwiftUI configuration, job monitoring, lifecycle, and destination controls. |
-| T6 | . | Implement mocks and full unit/integration test suite. |
+| T6 | x | Implement mocks and full unit/integration test suite. |
 | T7 | . | Implement bootstrap, user install, app/DMG/PKG build, signing, notarization, and release checks. |
 | T8 | . | Verify clean build/tests/artifacts and finish user/contributor documentation. |
 

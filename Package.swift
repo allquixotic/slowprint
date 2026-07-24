@@ -99,6 +99,15 @@ let package = Package(
             dependencies: ["SlowprintCUPS"],
             swiftSettings: strictSwift
         ),
+        .testTarget(
+            name: "SlowprintEngineTests",
+            dependencies: [
+                "SlowprintCore",
+                "SlowprintIPP",
+                "SlowprintEngine",
+            ],
+            swiftSettings: strictSwift
+        ),
     ],
     swiftLanguageModes: [.v6]
 )
