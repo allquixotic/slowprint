@@ -16,6 +16,7 @@ let package = Package(
         .library(name: "SlowprintIPP", targets: ["SlowprintIPP"]),
         .library(name: "SlowprintPDF", targets: ["SlowprintPDF"]),
         .library(name: "SlowprintCUPS", targets: ["SlowprintCUPS"]),
+        .library(name: "SlowprintEngine", targets: ["SlowprintEngine"]),
         .executable(name: "slowprint", targets: ["SlowprintApp"]),
     ],
     dependencies: [
@@ -54,6 +55,16 @@ let package = Package(
             dependencies: ["SlowprintCore", "CCUPSBridge"],
             swiftSettings: strictSwift
         ),
+        .target(
+            name: "SlowprintEngine",
+            dependencies: [
+                "SlowprintCore",
+                "SlowprintIPP",
+                "SlowprintPDF",
+                "SlowprintCUPS",
+            ],
+            swiftSettings: strictSwift
+        ),
         .executableTarget(
             name: "SlowprintApp",
             dependencies: [
@@ -61,6 +72,7 @@ let package = Package(
                 "SlowprintIPP",
                 "SlowprintPDF",
                 "SlowprintCUPS",
+                "SlowprintEngine",
             ],
             swiftSettings: strictSwift
         ),

@@ -3,5 +3,5 @@ import Testing
 
 @Test
 func pdfModuleBuilds() {
-    #expect(SlowprintPDFModule.self == SlowprintPDFModule.self)
+    #expect(PDFSlicerError.emptyPageSelection.errorDescription != nil)
 }

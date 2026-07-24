@@ -21,7 +21,10 @@ public struct IPPPrintSubmission: Sendable {
 }
 
 public protocol IPPServiceDelegate: Sendable {
-    func accept(_ submission: IPPPrintSubmission) async throws -> SourceJobID
+    func accept(
+        _ submission: IPPPrintSubmission,
+        sourceJobID: SourceJobID
+    ) async throws
     func cancel(sourceJobID: SourceJobID) async throws
 }
 
@@ -117,19 +120,29 @@ public actor IPPPrinterService {
         try validatePrintRequest(request)
         let title = request.attribute(named: "job-name")?.firstString ?? "Untitled"
         let owner = request.attribute(named: "requesting-user-name")?.firstString
-        let sourceID = try await delegate.accept(
-            IPPPrintSubmission(
-                title: title,
-                owner: owner,
-                document: request.document,
-                attributes: request.groups
-            )
-        )
+        let sourceID = SourceJobID.random()
         let record = await registry.create(
             sourceJobID: sourceID,
             title: title,
             owner: owner
         )
+        do {
+            try await delegate.accept(
+                IPPPrintSubmission(
+                    title: title,
+                    owner: owner,
+                    document: request.document,
+                    attributes: request.groups
+                ),
+                sourceJobID: sourceID
+            )
+        } catch {
+            await registry.update(
+                sourceJobID: sourceID,
+                state: .failed(message: error.localizedDescription)
+            )
+            throw error
+        }
         return response(
             to: request,
             status: .successfulOK,

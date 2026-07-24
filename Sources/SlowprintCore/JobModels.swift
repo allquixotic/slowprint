@@ -94,7 +94,7 @@ public protocol PrinterCapabilityProviding: Sendable {
 
 public protocol DestinationPrinting: Sendable {
     func submit(
-        pdf: borrowing Data,
+        pdf: consuming Data,
         title: String,
         to printer: PrinterDescriptor,
         options: DestinationPrintOptions

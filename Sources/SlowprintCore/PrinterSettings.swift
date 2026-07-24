@@ -48,15 +48,22 @@ public struct RawPrinterCapabilities: Codable, Equatable, Sendable {
     public let printer: PrinterDescriptor
     public let supported: [String: [String]]
     public let defaults: [String: String]
+    public let localizedLabels: [String: [String: String]]
 
     public init(
         printer: PrinterDescriptor,
         supported: [String: [String]],
-        defaults: [String: String] = [:]
+        defaults: [String: String] = [:],
+        localizedLabels: [String: [String: String]] = [:]
     ) {
         self.printer = printer
         self.supported = supported
         self.defaults = defaults
+        self.localizedLabels = localizedLabels
+    }
+
+    public func localizedLabel(option: String, value: String) -> String? {
+        localizedLabels[option]?[value]
     }
 
     public func values(for aliases: [String]) -> (wireName: String, values: [String])? {
@@ -138,7 +145,13 @@ public struct GenericAirPrintAdapter: PrinterSettingAdapter {
     ) {
         guard let capability = capabilities.values(for: aliases) else { return }
         let choices = capability.values.map {
-            PrinterSettingChoice(value: $0, label: Self.label(for: $0, category: category))
+            PrinterSettingChoice(
+                value: $0,
+                label: capabilities.localizedLabel(
+                    option: capability.wireName,
+                    value: $0
+                ) ?? Self.label(for: $0, category: category)
+            )
         }
         let fallbackDefault = aliases.lazy.compactMap { capabilities.defaults[$0] }.first
         settings.append(
