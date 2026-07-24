@@ -1,0 +1,160 @@
+# slowprint
+
+slowprint is a native macOS Tahoe virtual printer that cools laser-printed media between physical sheets.
+
+Some synthetic waterproof media can leave a laser printer warm enough that freshly fused toner blocks against the next sheet in the output tray. Toner is a thermoplastic: pressure and retained heat can make neighboring toner layers adhere even though each image is normally durable after cooling. slowprint prevents a large hot stack from forming. It receives one PDF, emits one tiny destination job per sheet, waits for that job to finish, pauses, then emits the next.
+
+The app is designed for TerraSlate and similar synthetic laser media, but it is printer- and media-agnostic.
+
+## Status
+
+slowprint is under active initial development. Target platform is macOS 26 Tahoe with Swift 6.3. No compatibility work targets older systems.
+
+## Why a virtual IPP printer
+
+Automator print plug-ins can add a PDF workflow to the print panel, but they receive an exported PDF after the original print workflow and cannot reliably preserve or control printer capabilities, duplex sheet boundaries, destination completion, or a single stable virtual queue. A legacy CUPS backend or PPD would need privileged installation and depend on deprecated driver infrastructure.
+
+slowprint instead runs a driverless IPP endpoint in the user app:
+
+1. Add advertised `slowprint` once in macOS Printers & Scanners.
+2. Select a real destination and pacing settings in slowprint.
+3. Print to `slowprint` from Preview or any other PDF-capable app.
+4. macOS sends the source document once.
+5. slowprint slices the next one- or two-page child PDF in memory.
+6. slowprint submits that child with in-process CUPS APIs, waits for terminal job state, delays, and repeats.
+
+No runtime shell script, `lp`, `osascript`, Python process, legacy PPD, or kernel extension is involved.
+
+## Duplex pacing
+
+`Per sheet` applies one configured delay after each completed physical sheet.
+
+`Per impression` applies one delay unit per printed side. A two-sided child therefore waits twice the configured duration before the next sheet. Standard AirPrint/IPP gives software no way to stop an automatic duplexer between front and back; both delay units necessarily occur after that sheet exits. slowprint does not claim otherwise. If a printer later exposes a safe vendor-specific inter-side control, a printer adapter may add it.
+
+## Printer settings
+
+The generic AirPrint adapter exposes:
+
+- destination printer
+- simplex or long-/short-edge duplex
+- input tray / media source
+- paper / media type
+- print quality, including printer-reported draft/economy, normal, and high/best values
+
+Values come from the destination’s CUPS/IPP capabilities. Unknown values remain raw pass-through values instead of being guessed. HP aliases are localized by the HP adapter while preserving their original wire value.
+
+slowprint excludes itself from destination choices by stable ID, queue name, URI, service name, and make/model checks.
+
+## Architecture
+
+| Module | Responsibility |
+|---|---|
+| `SlowprintCore` | Typed jobs/config, pacing plans, adapter registry, persistence contracts |
+| `SlowprintIPP` | Binary IPP codec, nonblocking HTTP server, job/service operations |
+| `SlowprintPDF` | Memory/file source payloads and PDFKit child-document slicing |
+| `SlowprintCUPS` | Configured destination discovery, capabilities, submission, status |
+| `CCUPSBridge` | Small ownership-audited C bridge over system libcups |
+| `SlowprintApp` | SwiftUI composition, configuration, service lifecycle, live job state |
+
+Strict Swift 6 concurrency checking is enabled. UI state stays on `MainActor`; listener, CUPS, PDF work, polling, and pacing use actors and asynchronous tasks.
+
+## Build
+
+### New Mac
+
+Run:
+
+```sh
+./scripts/bootstrap.sh
+```
+
+The bootstrapper installs or requests Apple Command Line Tools when absent, installs a pinned official `just` binary in the user account, resolves SwiftPM dependencies, and runs tests. Xcode is recommended for development and required for complete Developer ID packaging/notarization tools.
+
+### Existing development Mac
+
+```sh
+just resolve
+just test
+just bundle
+```
+
+SwiftPM resolves exact SwiftNIO 2.101.3 automatically. All other runtime dependencies are Apple frameworks or system libraries.
+
+Useful recipes:
+
+```sh
+just build
+just check
+just install-user
+just dmg
+just pkg
+```
+
+`just install-user` copies the app to `~/Applications` and needs no administrator access. A PKG installs to `/Applications` and may request administrator authorization.
+
+## Signed and notarized releases
+
+Store notarization credentials outside the repository:
+
+```sh
+xcrun notarytool store-credentials "slowprint-notary"
+```
+
+Then export local identity/profile names:
+
+```sh
+export SLOWPRINT_CODESIGN_IDENTITY='Developer ID Application: …'
+export SLOWPRINT_INSTALLER_IDENTITY='Developer ID Installer: …'
+export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
+just release 0.1.0
+```
+
+The release path builds, signs with hardened runtime and timestamp, verifies, creates DMG and PKG, signs them, submits them with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+
+## First run
+
+1. Launch slowprint and select a real destination.
+2. Choose duplex, tray, paper type, quality, delay, and pacing basis.
+3. Start the virtual printer service.
+4. Open System Settings → Printers & Scanners → Add Printer.
+5. Select `slowprint` from the Default/IP list. Use AirPrint/IPP Everywhere.
+6. Print to `slowprint` from Preview.
+
+The app must be running while its virtual printer is used. Enable Launch at Login in the app for unattended availability.
+
+## Add printer-specific support
+
+Most printers need no code: the generic adapter renders any standard IPP capability descriptor.
+
+For better names or vendor controls:
+
+1. Add a type under `Sources/SlowprintCore/PrinterAdapters/`.
+2. Conform to `PrinterSettingAdapter`.
+3. Match only stable make/model or device-ID evidence.
+4. Return standard descriptors first, then vendor descriptors with exact wire names and values.
+5. Set adapter priority above generic only as narrowly as needed.
+6. Register it in `PrinterAdapterRegistry.standard`.
+7. Add fixture-driven tests covering match, labels, defaults, pass-through values, and conflicts.
+8. Document hardware behavior and whether option is safe with tiny jobs.
+
+Adapters describe settings; they do not submit jobs, parse IPP, own C pointers, or mutate UI. New wire types belong in generic capability models and codec tests first.
+
+## Testing
+
+```sh
+just test
+```
+
+Tests use protocol mocks for destinations, capability providers, submitters, job monitors, PDF slicers, clocks, persistence, and service handlers. Loopback IPP tests do not print physical pages. Live-printer tests are opt-in and never part of default test run.
+
+## Security and privacy
+
+Source documents stay local. Small documents remain in memory; larger jobs spill to an owner-readable temporary file that is deleted at terminal completion or cancellation. slowprint does not upload documents or telemetry. Network exposure is limited to the advertised local IPP service and validates operation, content type, declared sizes, and configured limits.
+
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) and [SPEC.md](SPEC.md). Keep changes modular, update tests with behavior, and preserve the runtime no-subprocess rule.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).

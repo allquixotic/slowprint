@@ -1,0 +1,92 @@
+// swift-tools-version: 6.3
+
+import PackageDescription
+
+let strictSwift: [SwiftSetting] = [
+    .unsafeFlags(["-strict-concurrency=complete"]),
+]
+
+let package = Package(
+    name: "slowprint",
+    platforms: [
+        .macOS(.v26),
+    ],
+    products: [
+        .library(name: "SlowprintCore", targets: ["SlowprintCore"]),
+        .library(name: "SlowprintIPP", targets: ["SlowprintIPP"]),
+        .library(name: "SlowprintPDF", targets: ["SlowprintPDF"]),
+        .library(name: "SlowprintCUPS", targets: ["SlowprintCUPS"]),
+        .executable(name: "slowprint", targets: ["SlowprintApp"]),
+    ],
+    dependencies: [
+        .package(
+            url: "https://github.com/apple/swift-nio.git",
+            exact: "2.101.3"
+        ),
+    ],
+    targets: [
+        .target(
+            name: "CCUPSBridge",
+            publicHeadersPath: "include",
+            linkerSettings: [.linkedLibrary("cups")]
+        ),
+        .target(
+            name: "SlowprintCore",
+            swiftSettings: strictSwift
+        ),
+        .target(
+            name: "SlowprintIPP",
+            dependencies: [
+                "SlowprintCore",
+                .product(name: "NIOCore", package: "swift-nio"),
+                .product(name: "NIOHTTP1", package: "swift-nio"),
+                .product(name: "NIOPosix", package: "swift-nio"),
+            ],
+            swiftSettings: strictSwift
+        ),
+        .target(
+            name: "SlowprintPDF",
+            dependencies: ["SlowprintCore"],
+            swiftSettings: strictSwift
+        ),
+        .target(
+            name: "SlowprintCUPS",
+            dependencies: ["SlowprintCore", "CCUPSBridge"],
+            swiftSettings: strictSwift
+        ),
+        .executableTarget(
+            name: "SlowprintApp",
+            dependencies: [
+                "SlowprintCore",
+                "SlowprintIPP",
+                "SlowprintPDF",
+                "SlowprintCUPS",
+            ],
+            swiftSettings: strictSwift
+        ),
+        .testTarget(
+            name: "SlowprintCoreTests",
+            dependencies: ["SlowprintCore"],
+            swiftSettings: strictSwift
+        ),
+        .testTarget(
+            name: "SlowprintIPPTests",
+            dependencies: [
+                "SlowprintIPP",
+                .product(name: "NIOEmbedded", package: "swift-nio"),
+            ],
+            swiftSettings: strictSwift
+        ),
+        .testTarget(
+            name: "SlowprintPDFTests",
+            dependencies: ["SlowprintPDF"],
+            swiftSettings: strictSwift
+        ),
+        .testTarget(
+            name: "SlowprintCUPSTests",
+            dependencies: ["SlowprintCUPS"],
+            swiftSettings: strictSwift
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)

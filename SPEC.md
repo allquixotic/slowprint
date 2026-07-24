@@ -1,0 +1,68 @@
+# slowprint System Specification
+
+## §G Goals
+
+1. Provide macOS 26 Tahoe virtual IPP printer named `slowprint`.
+2. Accept PDF print job once. Slice one destination job per physical sheet. Never resend full source PDF.
+3. Pace destination jobs with user delay. Keep UI responsive.
+4. Route to any configured macOS printer except slowprint instances.
+5. Expose duplex, input tray, media type, and quality. Allow printer adapters to add settings.
+6. Install per user without admin when possible. Produce signed, notarized DMG and PKG.
+7. Use Swift 6.3 stable, strict concurrency, typed models, SwiftUI, PDFKit, CUPS, and nonblocking network I/O.
+
+## §C Constraints
+
+1. Target macOS 26 only. No compatibility code for older macOS or Swift.
+2. Runtime must not invoke `lp`, `lpr`, `lpstat`, `osascript`, shell, or Python.
+3. Runtime dependencies limited to Apple/system frameworks and exact SwiftNIO 2.101.3.
+4. Source PDF remains in memory through configurable limit, then spills to owned temporary file. Each child PDF contains only next sheet pages.
+5. Automatic duplex hardware cannot pause between front and back. `impression` pacing charges one delay unit per side after sheet exits; `sheet` pacing charges one unit per sheet.
+6. Slowprint server accepts PDF only. Unsupported document formats receive IPP client error.
+7. Queue executes serially to preserve page order and thermal delay.
+8. Signing credentials come only from keychain or environment. Repository contains no identity, team ID, password, or API key.
+9. Long work runs outside `MainActor`. UI updates run on `MainActor`.
+10. Repository changes preserve Apache-2.0 licensing and SwiftPM reproducibility.
+
+## §I Invariants
+
+1. Destination catalog excludes queue/service whose stable ID, name, URI, or make/model identifies slowprint.
+2. Simplex plan contains one source page per child. Duplex plan contains two consecutive source pages per child except final odd page.
+3. Every child is submitted once, reaches terminal destination state, then next child may start.
+4. Delay occurs only between children, never after final child. Sheet delay = configured delay. Impression delay = configured delay multiplied by child page count.
+5. Cancellation stops future child submission, cancels active destination job when possible, and deletes owned temporary payload.
+6. IPP response preserves request ID and emits operation attributes before job/printer attributes.
+7. Configuration rejects unavailable destination or unsupported selected capability before source job enters printing state.
+8. Printer setting adapter selection is deterministic: highest priority matching adapter wins; generic adapter always exists.
+9. CUPS bridge owns and frees every copied destination, capability, option, HTTP connection, and job array.
+10. App can start, stop, and restart listener without blocking main thread or leaving bound port/service registration.
+11. Persisted config decodes defensively. Invalid or obsolete choices fall back to supported defaults.
+12. Release pipeline verifies signature, submits notarization, staples ticket, and assesses artifact before success.
+
+## §V Verification
+
+1. Unit test destination filtering with name, URI, model, and stable-ID variants.
+2. Unit test simplex, even duplex, odd duplex, sheet delay, impression delay, zero delay, and no trailing delay.
+3. Unit test coordinator ordering, completion wait, failure stop, cancellation, and mock sleeper timing.
+4. Unit test IPP encode/decode round trips, repeated values, request-ID preservation, truncated input, bad tags, and PDF validation.
+5. Unit test memory payload and spill payload cleanup.
+6. PDFKit tests assert child page counts and source order for simplex and duplex.
+7. Capability tests cover generic AirPrint mapping, HP aliases, quality enum labels, adapter priority, defaults, and unknown vendor values.
+8. Persistence tests cover round trip, corrupt JSON, missing destination, and obsolete setting.
+9. Integration test starts listener on loopback, sends Get-Printer-Attributes and Print-Job, and observes accepted job.
+10. `swift test`, release build, strict-concurrency compile, app bundle validation, and shell lint pass.
+11. Packaging dry run produces app, DMG, and PKG without secrets. Signed release path requires environment identities and notary profile.
+
+## §T Tasks
+
+| ID | Status | Goal |
+|---|---|---|
+| T1 | x | Create SwiftPM scaffold, system bridge, policy docs, license, and repo tooling. |
+| T2 | . | Implement typed core models, settings adapters, scheduling, payload ownership, and persistence. |
+| T3 | . | Implement IPP codec, HTTP server, Bonjour publication, and job registry. |
+| T4 | . | Implement PDFKit slicing, CUPS discovery/submission, and paced coordinator. |
+| T5 | . | Implement SwiftUI configuration, job monitoring, lifecycle, and destination controls. |
+| T6 | . | Implement mocks and full unit/integration test suite. |
+| T7 | . | Implement bootstrap, user install, app/DMG/PKG build, signing, notarization, and release checks. |
+| T8 | . | Verify clean build/tests/artifacts and finish user/contributor documentation. |
+
+## §B Bugs
