@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+swift package describe >/dev/null
+swift build
+swift test --parallel
+
+if rg -n 'Process\s*\(|/usr/bin/lp(stat|admin|options)?|osascript|python(3)?' Sources; then
+  echo "Runtime source contains a forbidden subprocess or print CLI reference."
+  exit 1
+fi
+
+bash -n scripts/bootstrap.sh scripts/check.sh scripts/package.sh
+plutil -lint packaging/Info.plist packaging/slowprint.entitlements \
+  packaging/PrivacyInfo.xcprivacy >/dev/null
+
+echo "slowprint checks passed."

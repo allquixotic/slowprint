@@ -16,9 +16,7 @@ test:
     swift test --parallel
 
 check:
-    swift package describe >/dev/null
-    swift build
-    swift test --parallel
+    ./scripts/check.sh
 
 clean:
     swift package clean
