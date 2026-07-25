@@ -4,10 +4,12 @@ import Foundation
 public struct LocalPrinterRegistration: Equatable, Sendable {
     public let name: String
     public let deviceURI: String
+    public let driverDescriptorURL: URL
 
-    public init(name: String, deviceURI: String) {
+    public init(name: String, deviceURI: String, driverDescriptorURL: URL) {
         self.name = name
         self.deviceURI = deviceURI
+        self.driverDescriptorURL = driverDescriptorURL
     }
 }
 
@@ -30,7 +32,7 @@ public actor AutomaticQueueRegistrar<Backend: LocalPrinterRegistrationBackend> {
         lastSuccessfulRegistration = registration
     }
 
-    /// The temporary CUPS queue can disappear while the IPP service is stopped.
+    /// Re-check CUPS after a stop in case the queue was changed externally.
     public func invalidate() {
         lastSuccessfulRegistration = nil
     }
@@ -48,7 +50,14 @@ public struct CUPSLocalPrinterRegistrationBackend: LocalPrinterRegistrationBacke
 
             let succeeded = registration.name.withCString { name in
                 registration.deviceURI.withCString { deviceURI in
-                    sp_ensure_local_printer(name, deviceURI, &errorPointer)
+                    registration.driverDescriptorURL.path.withCString { ppdPath in
+                        sp_ensure_local_printer(
+                            name,
+                            deviceURI,
+                            ppdPath,
+                            &errorPointer
+                        )
+                    }
                 }
             }
             guard succeeded != 0 else {

@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/scripts/lib/app_icon.sh"
 source "$ROOT/scripts/lib/release_artifacts.sh"
 MODE="${1:-bundle}"
-VERSION="${2:-0.1.3}"
+VERSION="${2:-0.1.4}"
 BUILD_DIR="$ROOT/build"
 DIST_DIR="$ROOT/dist"
 APP="$BUILD_DIR/slowprint.app"
@@ -50,6 +50,8 @@ build_bundle() {
   install -m 0644 "$ROOT/packaging/PrivacyInfo.xcprivacy" \
     "$APP/Contents/Resources/PrivacyInfo.xcprivacy"
   install -m 0644 "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
+  install -m 0644 "$ROOT/packaging/slowprint.ppd" \
+    "$APP/Contents/Resources/slowprint.ppd"
   install -m 0644 "$ROOT/THIRD_PARTY_NOTICES.md" \
     "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
   install_macos_app_icon "$APP_ICON_MASTER" "$APP"
@@ -102,6 +104,7 @@ create_pkg() {
     --identifier "com.allquixotic.slowprint"
     --version "$VERSION"
     --install-location "/Applications"
+    --scripts "$ROOT/packaging/scripts"
   )
   if [[ -n "$INSTALLER_IDENTITY" ]]; then
     args+=(--sign "$INSTALLER_IDENTITY")

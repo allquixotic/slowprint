@@ -8,7 +8,11 @@ Rules apply to whole repository.
 
 - Target current declared Swift stable release and macOS Tahoe only. Do not add fallback code for older platforms.
 - Keep runtime work in process. Never invoke `lp`, `lpr`, `lpstat`, `osascript`, shell, or Python from app.
-- Preserve driverless IPP architecture. Do not add legacy PPD, filter, kernel extension, or privileged daemon.
+- Preserve driverless IPP document transport. Do not add a custom CUPS backend,
+  executable filter, vendor driver, kernel extension, or privileged daemon. The
+  bundled static queue-description PPD is permitted only to make the permanent
+  IPP queue visible to Core Printing; it must route PDF unchanged and pass
+  `cupstestppd`.
 - Never advertise document format unless decoder and tests support it.
 - Never treat job submission as physical completion. Wait for terminal destination state before pacing next child.
 - Keep automatic-duplex limitation explicit: printer controls interval between sides. Impression pacing multiplies post-sheet delay.

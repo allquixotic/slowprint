@@ -45,14 +45,12 @@ final class SlowprintAppModel {
     @ObservationIgnored private let adapterRegistry = PrinterAdapterRegistry.standard
     @ObservationIgnored private let registry = IPPJobRegistry()
     @ObservationIgnored private let server = IPPHTTPServer()
-    @ObservationIgnored private let publisher = BonjourPrinterPublisher()
     @ObservationIgnored private let queueRegistrar = AutomaticQueueRegistrar(
         backend: CUPSLocalPrinterRegistrationBackend()
     )
     @ObservationIgnored private let coordinator: PrintCoordinator
     @ObservationIgnored private let printerService: IPPPrinterService
     @ObservationIgnored private let serviceUUID: UUID
-    @ObservationIgnored private var servicePort: Int
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
@@ -73,9 +71,6 @@ final class SlowprintAppModel {
             serviceUUID = uuid
             defaults.set(uuid.uuidString.lowercased(), forKey: "slowprint.serviceUUID")
         }
-        let storedPort = defaults.integer(forKey: "slowprint.servicePort")
-        servicePort = (1 ... 65_535).contains(storedPort) ? storedPort : 0
-
         let newCoordinator = PrintCoordinator(
             configurationStore: store,
             catalog: catalog,
@@ -169,33 +164,32 @@ final class SlowprintAppModel {
         guard !serviceState.isRunning, serviceState != .starting else { return }
         serviceState = .starting
         do {
+            guard let driverDescriptorURL = Bundle.main.url(
+                forResource: "slowprint", withExtension: "ppd"
+            ) else {
+                throw CUPSError.operation(
+                    "The app bundle is missing its Core Printing queue descriptor."
+                )
+            }
             let endpoint = try await server.start(
                 configuration: IPPServerConfiguration(
-                    port: servicePort,
+                    host: "127.0.0.1",
+                    port: 8_631,
                     memoryBodyLimitBytes: configuration.memorySpoolLimitBytes
                 ),
                 processor: IPPRequestProcessor(service: printerService)
             )
-            if servicePort == 0 {
-                servicePort = endpoint.port
-                UserDefaults.standard.set(endpoint.port, forKey: "slowprint.servicePort")
-            }
-            let deviceURI = "ipp://localhost:\(endpoint.port)\(endpoint.resourcePath)"
+            let deviceURI = "ipp://127.0.0.1:\(endpoint.port)\(endpoint.resourcePath)"
             await printerService.setPrinterURI(deviceURI)
             try await queueRegistrar.ensure(
                 LocalPrinterRegistration(
                     name: "slowprint",
-                    deviceURI: deviceURI
+                    deviceURI: deviceURI,
+                    driverDescriptorURL: driverDescriptorURL
                 )
-            )
-            publisher.publish(
-                name: configuration.serviceName,
-                port: endpoint.port,
-                uuid: serviceUUID
             )
             serviceState = .running(port: endpoint.port)
         } catch {
-            publisher.stop()
             do {
                 try await server.stop()
             } catch {
@@ -208,7 +202,6 @@ final class SlowprintAppModel {
     }
 
     func stopService() async {
-        publisher.stop()
         do {
             try await server.stop()
             await queueRegistrar.invalidate()

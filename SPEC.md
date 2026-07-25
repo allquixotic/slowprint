@@ -23,7 +23,7 @@
 8. Signing credentials come only from keychain or environment. Repository contains no identity, team ID, password, or API key.
 9. Long work runs outside `MainActor`. UI updates run on `MainActor`.
 10. Repository changes preserve Apache-2.0 licensing and SwiftPM reproducibility.
-11. Runtime queue registration uses the in-process CUPS local-printer API. It must not require administrator rights, a privileged installer script, or a spawned `lpadmin` process.
+11. Runtime queue registration uses in-process CUPS administration APIs and may request macOS printer-administration authorization. Runtime never spawns `lpadmin`; package installation may register the same permanent queue while already elevated.
 
 ## §I Invariants
 
@@ -41,7 +41,8 @@
 12. Release pipeline verifies signature, submits notarization, staples ticket, and assesses artifact before success.
 13. Every app bundle declares and contains the slowprint ICNS resource, and the running app installs that image as its application icon for Dock and window identity.
 14. Pause duration uses one native numeric Stepper labeled `Seconds`, aligned as a standard Form row, constrained to 0–3,600 seconds, with no duplicate visible unit label.
-15. The IPP listener persists its assigned TCP port across launches. Queue creation is idempotent: an existing queue with the same name and device URI succeeds, while a conflicting queue produces an actionable error and is never overwritten.
+15. The IPP listener uses fixed loopback address `127.0.0.1:8631`. Registration creates or repairs one permanent, unshared `slowprint` queue using the bundled driverless queue descriptor. An unrelated conflicting queue produces an actionable error and is never overwritten.
+16. Standard Core Printing must instantiate the registered queue, and Preview’s printer popup must expose it as `slowprint`. A temporary/discovered CUPS destination or `lpstat` visibility alone does not satisfy registration.
 
 ## §V Verification
 
@@ -59,7 +60,8 @@
 12. Notarize mode without an Installer identity removes any same-version PKG before release work and leaves no PKG at that path; with an Installer identity it produces the signed, stapled PKG.
 13. Packaging test converts the checked-in 1024×1024 icon master into a multi-resolution ICNS, installs it in a temporary app bundle, and validates the declared icon resource.
 14. Source regression test requires the formatted, bounded native Stepper and rejects the nested titled TextField or a separate lowercase `seconds` label.
-15. Mocked tests cover first registration, duplicate registration, retry after failure, and changed registration. An installed-app test verifies one queue remains usable across an app restart on the persisted port.
+15. Mocked tests cover first registration, duplicate registration, retry after failure, and changed registration. An installed-app test verifies one permanent queue remains usable across an app restart on the fixed port.
+16. `TestV16_CorePrintingQueue` rejects `CUPS-Create-Local-Printer`, requires permanent `CUPS-Add-Modify-Printer` registration with the bundled descriptor, and live release verification requires non-nil `NSPrinter(name: "slowprint")` plus a `slowprint` item in Preview’s printer popup.
 
 ## §T Tasks
 
@@ -67,13 +69,14 @@
 |---|---|---|
 | T1 | x | Create SwiftPM scaffold, system bridge, policy docs, license, and repo tooling. |
 | T2 | x | Implement typed core models, settings adapters, scheduling, payload ownership, and persistence. |
-| T3 | x | Implement IPP codec, HTTP server, Bonjour publication, and job registry. |
+| T3 | x | Implement IPP codec, HTTP server, and job registry. |
 | T4 | x | Implement PDFKit slicing, CUPS discovery/submission, and paced coordinator. |
 | T5 | x | Implement SwiftUI configuration, job monitoring, lifecycle, and destination controls. |
 | T6 | x | Implement mocks and full unit/integration test suite. |
 | T7 | x | Implement bootstrap, user install, app/DMG/PKG build, signing, notarization, and release checks. |
 | T8 | x | Verify clean build/tests/artifacts and finish user/contributor documentation. |
-| T9 | x | Implement automatic unprivileged queue registration and stable listener addressing. (§I15, §V15) |
+| T9 | x | Implement automatic queue-registration foundations and stable listener addressing. (§I15, §V15) |
+| T10 | x | Replace temporary discovery with permanent Core Printing registration. (§I15, §I16, §V16) |
 
 ## §B Bugs
 
@@ -83,3 +86,4 @@
 | B2 | 2026-07-24 | The bundle declared no app icon and packaging copied no icon resource, so macOS used its generic executable icon. | V13 |
 | B3 | 2026-07-24 | A titled TextField nested inside LabeledContent rendered a second label in the value column, wrapping `Seconds` and duplicating a separate unit string. | V14 |
 | B4 | 2026-07-24 | Bonjour advertisement alone did not create a configured macOS print destination, so Preview had no guaranteed `slowprint` queue to enumerate. | V15 |
+| B5 | 2026-07-24 | `CUPS-Create-Local-Printer` produced a discovered temporary destination that Preview filtered and CUPS later garbage-collected; verification checked only `lpstat`, not Core Printing. | V16 |

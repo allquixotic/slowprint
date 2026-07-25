@@ -8,11 +8,13 @@ func automaticQueueRegistrationIsIdempotentAndTracksChanges() async throws {
     let registrar = AutomaticQueueRegistrar(backend: backend)
     let initial = LocalPrinterRegistration(
         name: "slowprint",
-        deviceURI: "ipp://localhost:8631/ipp/print"
+        deviceURI: "ipp://localhost:8631/ipp/print",
+        driverDescriptorURL: URL(fileURLWithPath: "/tmp/slowprint.ppd")
     )
     let changed = LocalPrinterRegistration(
         name: "slowprint",
-        deviceURI: "ipp://localhost:8632/ipp/print"
+        deviceURI: "ipp://localhost:8632/ipp/print",
+        driverDescriptorURL: URL(fileURLWithPath: "/tmp/slowprint.ppd")
     )
 
     try await registrar.ensure(initial)
@@ -30,7 +32,8 @@ func failedQueueRegistrationCanBeRetried() async throws {
     let registrar = AutomaticQueueRegistrar(backend: backend)
     let registration = LocalPrinterRegistration(
         name: "slowprint",
-        deviceURI: "ipp://localhost:8631/ipp/print"
+        deviceURI: "ipp://localhost:8631/ipp/print",
+        driverDescriptorURL: URL(fileURLWithPath: "/tmp/slowprint.ppd")
     )
 
     await #expect(throws: MockRegistrationError.expected) {

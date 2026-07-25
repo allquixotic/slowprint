@@ -10,17 +10,17 @@ The app is designed for TerraSlate and similar synthetic laser media, but it is 
 
 slowprint is a working alpha. Target platform is macOS 26 Tahoe with stable Swift 6.3.3. No compatibility work targets older systems.
 
-The listener, automatic local-queue registration, Bonjour discovery, PDF slicing, configured-printer enumeration, capability UI, paced coordinator, cancellation, user app bundle, DMG, and PKG paths are implemented. Automated tests never emit a physical page.
+The listener, permanent local-queue registration, PDF slicing, configured-printer enumeration, capability UI, paced coordinator, cancellation, user app bundle, DMG, and PKG paths are implemented. Automated tests never emit a physical page.
 
 ## Why Swift, not Rust
 
-This decision was made before implementation. slowprint’s difficult boundaries are Apple-native: SwiftUI, PDFKit, ServiceManagement, Bonjour, hardened-runtime app packaging, and macOS’s bundled CUPS/Core Printing APIs. Swift calls those APIs directly with strict concurrency and ownership checking. Rust would still need substantial C and Objective-C bridging, while Slint would replace a native settings UI without improving IPP or print-system integration.
+This decision was made before implementation. slowprint’s difficult boundaries are Apple-native: SwiftUI, PDFKit, ServiceManagement, hardened-runtime app packaging, and macOS’s bundled CUPS/Core Printing APIs. Swift calls those APIs directly with strict concurrency and ownership checking. Rust would still need substantial C and Objective-C bridging, while Slint would replace a native settings UI without improving IPP or print-system integration.
 
 SwiftNIO is the only non-system runtime dependency. It supplies a maintained, nonblocking HTTP transport; SwiftPM pins and resolves its exact reviewed version. PDF handling and destination submission stay in Apple/system APIs.
 
 ## Why a virtual IPP printer
 
-Automator print plug-ins can add a PDF workflow to the print panel, but they receive an exported PDF after the original print workflow and cannot reliably preserve or control printer capabilities, duplex sheet boundaries, destination completion, or a single stable virtual queue. A legacy CUPS backend or PPD would need privileged installation and depend on deprecated driver infrastructure.
+Automator print plug-ins can add a PDF workflow to the print panel, but they receive an exported PDF after the original print workflow and cannot reliably preserve or control printer capabilities, duplex sheet boundaries, destination completion, or a single stable virtual queue. A custom CUPS backend or executable filter would need privileged installation and depend on deprecated driver infrastructure.
 
 slowprint instead runs a driverless IPP endpoint in the user app:
 
@@ -31,7 +31,7 @@ slowprint instead runs a driverless IPP endpoint in the user app:
 5. slowprint slices the next one- or two-page child PDF in memory.
 6. slowprint submits that child with in-process CUPS APIs, waits for terminal job state, delays, and repeats.
 
-Queue registration uses CUPS’s driverless local-printer operation directly and requires neither administrator access nor a privileged installer. No runtime shell script, `lp`, `lpadmin`, `osascript`, Python process, legacy PPD, or kernel extension is involved. Build and release scripts use Apple’s command-line developer tools, but the installed app does not.
+Queue registration uses CUPS administration APIs in process to create a permanent, unshared queue at `ipp://127.0.0.1:8631/ipp/print`. A minimal bundled PPD describes that PDF-only IPP queue to Core Printing; it is not a vendor driver and has no executable filter or backend. macOS may request printer-administration authorization. The PKG performs the same registration while already elevated. No runtime shell script, `lp`, `lpadmin`, `osascript`, Python process, custom backend, kernel extension, or privileged daemon is involved.
 
 ## Duplex pacing
 
@@ -115,12 +115,12 @@ Then export local identity/profile names:
 export SLOWPRINT_CODESIGN_IDENTITY='Developer ID Application: …'
 export SLOWPRINT_INSTALLER_IDENTITY='Developer ID Installer: …'
 export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
-just release 0.1.3
+just release 0.1.4
 ```
 
-`just notarize 0.1.3` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
+`just notarize 0.1.4` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
 
-`just release 0.1.3` requires all three variables and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+`just release 0.1.4` requires all three variables and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
 
 Apple notarization also requires the Developer team’s current legal agreements to be accepted. `notarytool` reports that account-side condition directly; the build cannot bypass it.
 
@@ -131,7 +131,7 @@ Apple notarization also requires the Developer team’s current legal agreements
 3. Wait for the sidebar to report that the virtual printer is running.
 4. Print to `slowprint` from Preview. It is added to the macOS printer list automatically on first launch.
 
-The app must be running while its virtual printer is used. Enable Launch at Login in the app for unattended availability. Slowprint persists its local listener address so the same macOS queue remains valid across restarts. If another, unrelated queue already owns the exact name `slowprint`, the app reports the conflict instead of replacing it.
+The app must be running while its virtual printer is used. Enable Launch at Login in the app for unattended availability. Slowprint uses a fixed loopback address so the same permanent macOS queue remains valid across restarts. If another, unrelated queue already owns the exact name `slowprint`, the app reports the conflict instead of replacing it.
 
 ## Current intentional limits
 
@@ -168,7 +168,7 @@ Tests use protocol mocks for destinations, capability providers, submitters, job
 
 ## Security and privacy
 
-Source documents stay local. Small documents remain in memory; larger jobs spill to an owner-readable temporary file that is deleted at terminal completion or cancellation. slowprint does not upload documents or telemetry. Network exposure is limited to the advertised local IPP service and validates operation, content type, declared sizes, and configured limits.
+Source documents stay local. Small documents remain in memory; larger jobs spill to an owner-readable temporary file that is deleted at terminal completion or cancellation. slowprint does not upload documents or telemetry. The IPP service binds only to loopback and validates operation, content type, declared sizes, and configured limits.
 
 ## Contributing
 

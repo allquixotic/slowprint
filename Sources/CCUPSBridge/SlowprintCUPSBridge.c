@@ -3,6 +3,7 @@
 #include <cups/cups.h>
 #include <cups/http.h>
 #include <cups/ipp.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -19,6 +20,31 @@ static void sp_set_error(char **error_message, const char *message) {
 
 static void sp_set_last_cups_error(char **error_message) {
     sp_set_error(error_message, cupsLastErrorString());
+}
+
+static int sp_contains_case_insensitive(
+    const char *haystack,
+    const char *needle
+) {
+    if (haystack == NULL || needle == NULL || needle[0] == '\0') {
+        return 0;
+    }
+    size_t needle_length = strlen(needle);
+    for (const char *candidate = haystack; *candidate != '\0'; candidate++) {
+        size_t index = 0;
+        while (
+            index < needle_length
+            && candidate[index] != '\0'
+            && tolower((unsigned char)candidate[index])
+                == tolower((unsigned char)needle[index])
+        ) {
+            index++;
+        }
+        if (index == needle_length) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static cups_dest_t *sp_find_destination(
@@ -191,19 +217,25 @@ int sp_copy_printers(SPPrinterList *output, char **error_message) {
 int sp_ensure_local_printer(
     const char *printer_name,
     const char *device_uri,
+    const char *ppd_path,
     char **error_message
 ) {
     if (
         printer_name == NULL || printer_name[0] == '\0'
         || device_uri == NULL || device_uri[0] == '\0'
+        || ppd_path == NULL || ppd_path[0] == '\0'
     ) {
-        sp_set_error(error_message, "Printer name and device URI are required.");
+        sp_set_error(
+            error_message,
+            "Printer name, device URI, and queue descriptor are required."
+        );
         return 0;
     }
 
     /*
-     * CUPS-Create-Local-Printer cannot replace an existing queue. Treat the
-     * exact queue as success so every launch can safely ensure registration.
+     * Never overwrite an unrelated queue that happens to use our fixed name.
+     * A prior slowprint release can be upgraded in place from its temporary
+     * discovered destination or old listener address.
      */
     cups_dest_t *existing = cupsGetNamedDest(
         CUPS_HTTP_DEFAULT,
@@ -216,27 +248,64 @@ int sp_ensure_local_printer(
             existing->num_options,
             existing->options
         );
-        int matches = existing_uri != NULL && strcmp(existing_uri, device_uri) == 0;
+        const char *existing_info = cupsGetOption(
+            "printer-info",
+            existing->num_options,
+            existing->options
+        );
+        const char *existing_model = cupsGetOption(
+            "printer-make-and-model",
+            existing->num_options,
+            existing->options
+        );
+        const char *existing_type = cupsGetOption(
+            "printer-type",
+            existing->num_options,
+            existing->options
+        );
+        long type = existing_type == NULL ? 0 : strtol(existing_type, NULL, 10);
+        int owned = sp_contains_case_insensitive(existing_info, "slowprint")
+            || sp_contains_case_insensitive(existing_model, "slowprint")
+            || (existing_uri != NULL && strcmp(existing_uri, device_uri) == 0);
+        int current = existing_uri != NULL
+            && strcmp(existing_uri, device_uri) == 0
+            && (type & CUPS_PRINTER_DISCOVERED) == 0
+            && existing_info != NULL
+            && strcmp(existing_info, "slowprint") == 0;
         cupsFreeDests(1, existing);
-        if (matches) {
+        if (!owned) {
+            char message[1024];
+            snprintf(
+                message,
+                sizeof(message),
+                "A different printer already uses the name \"%s\". "
+                "Rename or remove it, then restart slowprint.",
+                printer_name
+            );
+            sp_set_error(error_message, message);
+            return 0;
+        }
+        if (current) {
             return 1;
         }
+    }
 
-        char message[1024];
-        snprintf(
-            message,
-            sizeof(message),
-            "A printer named \"%s\" already exists with a different address. "
-            "Remove that printer in System Settings, then restart slowprint.",
-            printer_name
-        );
-        sp_set_error(error_message, message);
+    ipp_t *request = ippNewRequest(IPP_OP_CUPS_ADD_MODIFY_PRINTER);
+    if (request == NULL) {
+        sp_set_error(error_message, "Could not allocate the CUPS registration request.");
         return 0;
     }
 
-    ipp_t *request = ippNewRequest(IPP_OP_CUPS_CREATE_LOCAL_PRINTER);
-    if (request == NULL) {
-        sp_set_error(error_message, "Could not allocate the CUPS registration request.");
+    char printer_uri[1024];
+    int uri_length = snprintf(
+        printer_uri,
+        sizeof(printer_uri),
+        "ipp://localhost/printers/%s",
+        printer_name
+    );
+    if (uri_length < 0 || (size_t)uri_length >= sizeof(printer_uri)) {
+        ippDelete(request);
+        sp_set_error(error_message, "Printer name is too long.");
         return 0;
     }
 
@@ -246,7 +315,7 @@ int sp_ensure_local_printer(
         IPP_TAG_URI,
         "printer-uri",
         NULL,
-        "ipp://localhost:631/"
+        printer_uri
     );
     ippAddString(
         request,
@@ -255,14 +324,6 @@ int sp_ensure_local_printer(
         "requesting-user-name",
         NULL,
         cupsUser()
-    );
-    ippAddString(
-        request,
-        IPP_TAG_PRINTER,
-        IPP_TAG_NAME,
-        "printer-name",
-        NULL,
-        printer_name
     );
     ippAddString(
         request,
@@ -278,11 +339,43 @@ int sp_ensure_local_printer(
         IPP_TAG_TEXT,
         "printer-info",
         NULL,
-        "slowprint paced virtual printer"
+        "slowprint"
+    );
+    ippAddString(
+        request,
+        IPP_TAG_PRINTER,
+        IPP_TAG_TEXT,
+        "printer-location",
+        NULL,
+        "This Mac"
+    );
+    ippAddBoolean(
+        request,
+        IPP_TAG_PRINTER,
+        "printer-is-accepting-jobs",
+        1
+    );
+    ippAddBoolean(
+        request,
+        IPP_TAG_PRINTER,
+        "printer-is-shared",
+        0
+    );
+    ippAddInteger(
+        request,
+        IPP_TAG_PRINTER,
+        IPP_TAG_ENUM,
+        "printer-state",
+        IPP_PSTATE_IDLE
     );
 
-    /* cupsDoRequest consumes request, including failure paths. */
-    ipp_t *response = cupsDoRequest(CUPS_HTTP_DEFAULT, request, "/");
+    /* cupsDoFileRequest consumes request, including failure paths. */
+    ipp_t *response = cupsDoFileRequest(
+        CUPS_HTTP_DEFAULT,
+        request,
+        "/admin/",
+        ppd_path
+    );
     if (response == NULL) {
         sp_set_last_cups_error(error_message);
         return 0;
@@ -290,7 +383,14 @@ int sp_ensure_local_printer(
 
     ipp_status_t status = ippGetStatusCode(response);
     if (status >= IPP_STATUS_ERROR_BAD_REQUEST) {
-        const char *status_message = ippErrorString(status);
+        ipp_attribute_t *message = ippFindAttribute(
+            response,
+            "status-message",
+            IPP_TAG_TEXT
+        );
+        const char *status_message = message == NULL
+            ? ippErrorString(status)
+            : ippGetString(message, 0, NULL);
         sp_set_error(error_message, status_message);
         ippDelete(response);
         return 0;

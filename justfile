@@ -25,23 +25,23 @@ clean:
 bootstrap:
     ./scripts/bootstrap.sh
 
-bundle version="0.1.3":
+bundle version="0.1.4":
     ./scripts/package.sh bundle "{{version}}"
 
-dmg version="0.1.3":
+dmg version="0.1.4":
     ./scripts/package.sh dmg "{{version}}"
 
-pkg version="0.1.3":
+pkg version="0.1.4":
     ./scripts/package.sh pkg "{{version}}"
 
-install-user version="0.1.3":
+install-user version="0.1.4":
     ./scripts/package.sh install-user "{{version}}"
 
-sign version="0.1.3":
+sign version="0.1.4":
     ./scripts/package.sh sign "{{version}}"
 
-notarize version="0.1.3":
+notarize version="0.1.4":
     ./scripts/package.sh notarize "{{version}}"
 
-release version="0.1.3":
+release version="0.1.4":
     ./scripts/package.sh release "{{version}}"

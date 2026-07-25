@@ -76,6 +76,7 @@ int sp_cancel_job(
 int sp_ensure_local_printer(
     const char *printer_name,
     const char *device_uri,
+    const char *ppd_path,
     char **error_message
 );
 
