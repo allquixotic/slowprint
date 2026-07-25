@@ -3,6 +3,9 @@ import SwiftUI
 
 @MainActor
 private final class SlowprintApplicationDelegate: NSObject, NSApplicationDelegate {
+    var prepareForTermination: (@MainActor @Sendable () async -> Void)?
+    private var isPreparingForTermination = false
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard
             let iconURL = Bundle.main.url(
@@ -14,6 +17,30 @@ private final class SlowprintApplicationDelegate: NSObject, NSApplicationDelegat
             return
         }
         NSApplication.shared.applicationIconImage = icon
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(
+        _ sender: NSApplication
+    ) -> Bool {
+        true
+    }
+
+    func applicationShouldTerminate(
+        _ sender: NSApplication
+    ) -> NSApplication.TerminateReply {
+        guard let prepareForTermination else {
+            return .terminateNow
+        }
+        guard !isPreparingForTermination else {
+            return .terminateLater
+        }
+
+        isPreparingForTermination = true
+        Task { @MainActor in
+            await prepareForTermination()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 
@@ -28,6 +55,9 @@ struct SlowprintApp: App {
             SlowprintContentView(model: model)
                 .frame(minWidth: 780, minHeight: 620)
                 .task {
+                    applicationDelegate.prepareForTermination = {
+                        await model.prepareForTermination()
+                    }
                     await model.start()
                 }
         }

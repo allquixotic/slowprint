@@ -108,21 +108,21 @@ struct SlowprintSettingsView: View {
     private var delayBinding: Binding<Double> {
         Binding(
             get: { model.configuration.delay.seconds },
-            set: { value in Task { await model.setDelay(seconds: value) } }
+            set: { value in model.setDelay(seconds: value) }
         )
     }
 
     private var duplexBinding: Binding<DuplexMode> {
         Binding(
             get: { model.configuration.duplex },
-            set: { value in Task { await model.setDuplex(value) } }
+            set: { value in model.setDuplex(value) }
         )
     }
 
     private var pauseBasisBinding: Binding<PauseBasis> {
         Binding(
             get: { model.configuration.pauseBasis },
-            set: { value in Task { await model.setPauseBasis(value) } }
+            set: { value in model.setPauseBasis(value) }
         )
     }
 
@@ -131,7 +131,7 @@ struct SlowprintSettingsView: View {
     ) -> Binding<String?> {
         Binding(
             get: { model.configuration.selectedValues[setting.id] },
-            set: { value in Task { await model.setValue(value, for: setting) } }
+            set: { value in model.setValue(value, for: setting) }
         )
     }
 }

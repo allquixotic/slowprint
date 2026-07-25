@@ -21,6 +21,9 @@ bash -n scripts/bootstrap.sh scripts/check.sh scripts/package.sh \
   Tests/PackagingTests/TestV16_CorePrintingQueue.sh \
   Tests/PackagingTests/TestV19_LaunchAgentPackaging.sh \
   Tests/PackagingTests/TestV22_SigningIdentityDiscovery.sh \
+  Tests/PackagingTests/TestV25_SingleVisibleApplication.sh \
+  Tests/PackagingTests/TestV26_ApplicationTermination.sh \
+  Tests/PackagingTests/TestV27_ConfigurationPersistence.sh \
   Tests/PackagingTests/TestV13_AppIconPackaging.sh \
   Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
 bash Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
@@ -29,6 +32,9 @@ bash Tests/PackagingTests/TestV14_PauseSpinnerLayout.sh
 bash Tests/PackagingTests/TestV16_CorePrintingQueue.sh
 bash Tests/PackagingTests/TestV19_LaunchAgentPackaging.sh
 bash Tests/PackagingTests/TestV22_SigningIdentityDiscovery.sh
+bash Tests/PackagingTests/TestV25_SingleVisibleApplication.sh
+bash Tests/PackagingTests/TestV26_ApplicationTermination.sh
+bash Tests/PackagingTests/TestV27_ConfigurationPersistence.sh
 plutil -lint packaging/Info.plist packaging/slowprint.entitlements \
   packaging/PrivacyInfo.xcprivacy \
   packaging/com.allquixotic.slowprint.agent.plist >/dev/null

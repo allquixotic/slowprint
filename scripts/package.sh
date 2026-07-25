@@ -6,10 +6,11 @@ source "$ROOT/scripts/lib/app_icon.sh"
 source "$ROOT/scripts/lib/release_artifacts.sh"
 source "$ROOT/scripts/lib/signing_identity.sh"
 MODE="${1:-bundle}"
-VERSION="${2:-0.1.6}"
-BUILD_DIR="$ROOT/build"
+VERSION="${2:-0.1.7}"
+BUILD_DIR="$ROOT/.build/slowprint-packaging"
 DIST_DIR="$ROOT/dist"
 APP="$BUILD_DIR/slowprint.app"
+LEGACY_APP="$ROOT/build/slowprint.app"
 DMG="$DIST_DIR/slowprint-${VERSION}.dmg"
 PKG="$DIST_DIR/slowprint-${VERSION}.pkg"
 APP_ZIP="$BUILD_DIR/slowprint-${VERSION}.zip"
@@ -39,6 +40,10 @@ build_bundle() {
   require_command codesign
   require_command xattr
   mkdir -p "$BUILD_DIR" "$DIST_DIR"
+  # Releases before V25 left a runnable app in a Spotlight-visible directory.
+  # It is regenerable packaging output, so remove it before creating the
+  # hidden scratch bundle.
+  rm -rf "$LEGACY_APP"
   rm -rf "$APP"
 
   echo "Building slowprint ${VERSION} for release…"

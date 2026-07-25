@@ -47,6 +47,7 @@ final class SlowprintAppModel {
     @ObservationIgnored private let capabilityProvider = CUPSPrinterCapabilityProvider()
     @ObservationIgnored private let adapterRegistry = PrinterAdapterRegistry.standard
     @ObservationIgnored private let agentController: SlowprintAgentController
+    @ObservationIgnored private let configurationSaveQueue: ConfigurationSaveQueue
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
@@ -56,6 +57,7 @@ final class SlowprintAppModel {
             .appending(component: "configuration.json", directoryHint: .notDirectory)
         let store = JSONConfigurationStore(url: configurationURL)
         configurationStore = store
+        configurationSaveQueue = ConfigurationSaveQueue(store: store)
         agentController = SlowprintAgentController(
             service: SystemAgentServiceRegistration(),
             client: SlowprintAgentXPCClient(),
@@ -81,13 +83,13 @@ final class SlowprintAppModel {
             printers = try await catalog.printers()
             if configuration.destinationID == nil {
                 configuration.destinationID = printers.first?.id
-                try await configurationStore.save(configuration)
+                try await persistConfigurationAndWait()
             } else if let destinationID = configuration.destinationID,
                       !printers.contains(where: { $0.id == destinationID })
             {
                 configuration.destinationID = printers.first?.id
                 configuration.selectedValues = [:]
-                try await configurationStore.save(configuration)
+                try await persistConfigurationAndWait()
             }
             try await refreshSettings()
             try await refreshQueueGeometryIfRunning()
@@ -101,7 +103,7 @@ final class SlowprintAppModel {
         configuration.destinationID = id
         configuration.selectedValues = [:]
         do {
-            try await configurationStore.save(configuration)
+            try await persistConfigurationAndWait()
             try await refreshSettings()
             try await refreshQueueGeometryIfRunning()
         } catch {
@@ -109,32 +111,32 @@ final class SlowprintAppModel {
         }
     }
 
-    func setDelay(seconds: Double) async {
+    func setDelay(seconds: Double) {
         do {
             configuration.delay = try PacingDelay(seconds: seconds)
-            try await configurationStore.save(configuration)
+            persistConfiguration()
         } catch {
             report(error)
         }
     }
 
-    func setPauseBasis(_ basis: PauseBasis) async {
+    func setPauseBasis(_ basis: PauseBasis) {
         configuration.pauseBasis = basis
-        await persistConfiguration()
+        persistConfiguration()
     }
 
-    func setDuplex(_ duplex: DuplexMode) async {
+    func setDuplex(_ duplex: DuplexMode) {
         configuration.duplex = duplex
-        await persistConfiguration()
+        persistConfiguration()
     }
 
-    func setValue(_ value: String?, for setting: PrinterSettingDescriptor) async {
+    func setValue(_ value: String?, for setting: PrinterSettingDescriptor) {
         if let value {
             configuration.selectedValues[setting.id] = value
         } else {
             configuration.selectedValues.removeValue(forKey: setting.id)
         }
-        await persistConfiguration()
+        persistConfiguration()
     }
 
     func startService() async {
@@ -184,6 +186,16 @@ final class SlowprintAppModel {
         errorMessage = nil
     }
 
+    func prepareForTermination() async {
+        pollingTask?.cancel()
+        pollingTask = nil
+        do {
+            try await configurationSaveQueue.flush()
+        } catch {
+            report(error)
+        }
+    }
+
     private func refreshSettings() async throws {
         guard let destinationID = configuration.destinationID,
               let printer = printers.first(where: { $0.id == destinationID })
@@ -197,15 +209,22 @@ final class SlowprintAppModel {
             printers: printers,
             settings: settings
         )
-        try await configurationStore.save(configuration)
+        try await persistConfigurationAndWait()
     }
 
-    private func persistConfiguration() async {
-        do {
-            try await configurationStore.save(configuration)
-        } catch {
-            report(error)
+    private func persistConfiguration() {
+        let save = configurationSaveQueue.enqueue(configuration)
+        Task { [weak self] in
+            do {
+                try await save.value
+            } catch {
+                self?.report(error)
+            }
         }
+    }
+
+    private func persistConfigurationAndWait() async throws {
+        try await configurationSaveQueue.enqueue(configuration).value
     }
 
     private func startPolling() {

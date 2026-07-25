@@ -20,28 +20,28 @@ check:
 
 clean:
     swift package clean
-    rm -rf build dist
+    rm -rf .build/slowprint-packaging build dist
 
 bootstrap:
     ./scripts/bootstrap.sh
 
-bundle version="0.1.6":
+bundle version="0.1.7":
     ./scripts/package.sh bundle "{{version}}"
 
-dmg version="0.1.6":
+dmg version="0.1.7":
     ./scripts/package.sh dmg "{{version}}"
 
-pkg version="0.1.6":
+pkg version="0.1.7":
     ./scripts/package.sh pkg "{{version}}"
 
-install-user version="0.1.6":
+install-user version="0.1.7":
     ./scripts/package.sh install-user "{{version}}"
 
-sign version="0.1.6":
+sign version="0.1.7":
     ./scripts/package.sh sign "{{version}}"
 
-notarize version="0.1.6":
+notarize version="0.1.7":
     ./scripts/package.sh notarize "{{version}}"
 
-release version="0.1.6":
+release version="0.1.7":
     ./scripts/package.sh release "{{version}}"

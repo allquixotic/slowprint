@@ -49,6 +49,9 @@
 18. Agent start binds the listener before adding the queue. Controlled stop removes the queue before agent termination. If the agent is unreachable, the app unregisters it and removes an owned stale queue as fallback.
 19. App and agent exchange health, job snapshots, cancellation, and graceful-stop requests through a same-user native XPC service. Runtime control never uses shell commands or polling files.
 20. Start/stop intent persists. A stopped agent stays stopped across app launches; an enabled agent starts at login and loads shared persisted print configuration for each accepted source job.
+21. Packaging scratch app bundles live only under a hidden build directory, and the shipped app prohibits multiple simultaneous GUI instances so one installed slowprint app is the only user-visible configuration surface.
+22. Closing the last configuration window terminates the GUI process without stopping or unregistering the background agent.
+23. Configuration controls mutate observable state synchronously, persistence writes execute in edit order off the main thread, and app termination waits for the latest queued write before exiting.
 
 ## §V Verification
 
@@ -76,6 +79,9 @@
 22. `TestV22_SigningIdentityDiscovery` proves packaging selects available Developer ID Application and Installer identities from the keychain without embedding a developer name or team ID, and warns when falling back to an ad-hoc signature that Tahoe cannot launch as an `SMAppService` agent.
 23. `XPCRequestDeadlineTests` prove an unresponsive registered agent cannot indefinitely block graceful stop, unregister, or stale-queue cleanup.
 24. `TestV24_DestinationImageableArea` proves the virtual queue PPD derives every advertised media dimension and imageable rectangle from the configured destination, and a destination change refreshes the registered queue geometry without fixed slowprint margins.
+25. `TestV25_SingleVisibleApplication` requires hidden packaging scratch output, cleanup of the obsolete visible build bundle, and the `LSMultipleInstancesProhibited` app declaration.
+26. `TestV26_ApplicationTermination` requires last-window close termination and a delayed termination reply that flushes configuration without stopping the background service.
+27. Persistence tests use a delayed mock store to prove queued snapshots save in edit order and flush leaves the latest Seconds value on disk; a source regression test rejects an asynchronously scheduled delay binding.
 
 ## §T Tasks
 
@@ -93,6 +99,7 @@
 | T10 | x | Replace temporary discovery with permanent Core Printing registration. (§I15, §I16, §V16) |
 | T11 | x | Move listener and queue ownership to a persistent per-user LaunchAgent with native XPC lifecycle control. (§I17–§I20, §V17–§V20) |
 | T12 | x | Mirror the selected destination’s media geometry in the virtual queue and refresh it when the destination changes. (§I16, §V24) |
+| T13 | x | Eliminate duplicate indexed app copies, make GUI termination deterministic, and persist the latest settings edit before exit. (§I21–§I23, §V25–§V27) |
 
 ## §B Bugs
 
@@ -107,3 +114,6 @@
 | B7 | 2026-07-24 | Replacing an already registered app with an ad-hoc signed development bundle passed static signature verification but left Tahoe’s embedded `SMAppService` helper unable to satisfy its managed launch constraint. | V22 |
 | B8 | 2026-07-24 | A registered Mach service that launchd could not spawn left the XPC request pending forever, so Stop never advanced to unregistering the agent or removing its stale queue. | V23 |
 | B9 | 2026-07-24 | The static virtual-queue PPD advertised 18-point side and 36-point vertical margins instead of the selected destination’s imageable area, so Preview shrank Letter pages to about 92 percent or cropped them in fill mode. | V24 |
+| B10 | 2026-07-24 | Release packaging assembled `build/slowprint.app` in a non-hidden repository directory, so Spotlight and Launch Services indexed it alongside the installed app. | V25 |
+| B11 | 2026-07-24 | Two independently launchable app copies made quitting one GUI appear ineffective, while closing its last window intentionally left the configuration process alive with no visible distinction from the background agent. | V26 |
+| B12 | 2026-07-24 | The Seconds binding deferred both its observable mutation and whole-configuration save into unordered unstructured tasks, and termination did not flush pending work, allowing an older/default snapshot to reappear after edits or relaunch. | V27 |
