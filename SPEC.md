@@ -75,6 +75,7 @@
 21. `SlowprintAgentControllerTests.firstRegistrationAcceptsTahoeNotFoundStatus` proves an unregistered Tahoe agent reporting `.notFound` still attempts registration before declaring the bundle invalid.
 22. `TestV22_SigningIdentityDiscovery` proves packaging selects available Developer ID Application and Installer identities from the keychain without embedding a developer name or team ID, and warns when falling back to an ad-hoc signature that Tahoe cannot launch as an `SMAppService` agent.
 23. `XPCRequestDeadlineTests` prove an unresponsive registered agent cannot indefinitely block graceful stop, unregister, or stale-queue cleanup.
+24. `TestV24_DestinationImageableArea` proves the virtual queue PPD derives every advertised media dimension and imageable rectangle from the configured destination, and a destination change refreshes the registered queue geometry without fixed slowprint margins.
 
 ## §T Tasks
 
@@ -91,6 +92,7 @@
 | T9 | x | Implement automatic queue-registration foundations and stable listener addressing. (§I15, §V15) |
 | T10 | x | Replace temporary discovery with permanent Core Printing registration. (§I15, §I16, §V16) |
 | T11 | x | Move listener and queue ownership to a persistent per-user LaunchAgent with native XPC lifecycle control. (§I17–§I20, §V17–§V20) |
+| T12 | x | Mirror the selected destination’s media geometry in the virtual queue and refresh it when the destination changes. (§I16, §V24) |
 
 ## §B Bugs
 
@@ -104,3 +106,4 @@
 | B6 | 2026-07-24 | Tahoe reported an embedded agent with no Background Task Management record as `.notFound`; the controller rejected it before attempting first registration. | V21 |
 | B7 | 2026-07-24 | Replacing an already registered app with an ad-hoc signed development bundle passed static signature verification but left Tahoe’s embedded `SMAppService` helper unable to satisfy its managed launch constraint. | V22 |
 | B8 | 2026-07-24 | A registered Mach service that launchd could not spawn left the XPC request pending forever, so Stop never advanced to unregistering the agent or removing its stale queue. | V23 |
+| B9 | 2026-07-24 | The static virtual-queue PPD advertised 18-point side and 36-point vertical margins instead of the selected destination’s imageable area, so Preview shrank Letter pages to about 92 percent or cropped them in fill mode. | V24 |

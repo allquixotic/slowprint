@@ -5,10 +5,16 @@ public let slowprintAgentMachServiceName = "com.allquixotic.slowprint.agent"
 public let slowprintAgentPlistName = "com.allquixotic.slowprint.agent.plist"
 
 public struct SlowprintAgentSnapshot: Codable, Sendable {
+    public let protocolVersion: Int
     public let port: Int
     public let jobs: [SourceJobSnapshot]
 
-    public init(port: Int, jobs: [SourceJobSnapshot]) {
+    public init(
+        protocolVersion: Int = 2,
+        port: Int,
+        jobs: [SourceJobSnapshot]
+    ) {
+        self.protocolVersion = protocolVersion
         self.port = port
         self.jobs = jobs
     }
@@ -16,12 +22,14 @@ public struct SlowprintAgentSnapshot: Codable, Sendable {
 
 public protocol SlowprintAgentRuntimeControlling: Sendable {
     func snapshot() async throws -> SlowprintAgentSnapshot
+    func refreshQueueGeometry() async throws
     func cancel(sourceJobID: SourceJobID) async throws
     func prepareForStop() async throws
 }
 
 public protocol AgentXPCCommunicating: Sendable {
     func snapshot() async throws -> SlowprintAgentSnapshot
+    func refreshQueueGeometry() async throws
     func cancel(sourceJobID: SourceJobID) async throws
     func prepareForStop() async throws
 }

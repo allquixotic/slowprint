@@ -35,6 +35,23 @@ typedef struct {
     SPCapability *items;
 } SPCapabilityList;
 
+typedef struct {
+    char *ppd_name;
+    char *display_name;
+    int width;
+    int length;
+    int bottom;
+    int left;
+    int right;
+    int top;
+    int is_default;
+} SPMedia;
+
+typedef struct {
+    size_t count;
+    SPMedia *items;
+} SPMediaList;
+
 const char *sp_cups_runtime_version(void);
 int sp_copy_printers(SPPrinterList *output, char **error_message);
 void sp_free_printers(SPPrinterList *list);
@@ -47,6 +64,13 @@ int sp_copy_capabilities(
     char **error_message
 );
 void sp_free_capabilities(SPCapabilityList *list);
+
+int sp_copy_media(
+    const char *printer_identifier,
+    SPMediaList *output,
+    char **error_message
+);
+void sp_free_media(SPMediaList *list);
 
 int sp_submit_pdf(
     const char *printer_identifier,

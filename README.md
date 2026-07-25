@@ -31,7 +31,7 @@ slowprint instead runs a driverless IPP endpoint in a per-user background agent:
 5. slowprint slices the next one- or two-page child PDF in memory.
 6. slowprint submits that child with in-process CUPS APIs, waits for terminal job state, delays, and repeats.
 
-Queue registration uses CUPS administration APIs in process to create a permanent, unshared queue at `ipp://127.0.0.1:8631/ipp/print`. A minimal bundled PPD describes that PDF-only IPP queue to Core Printing; it is not a vendor driver and has no executable filter or backend. macOS may request printer-administration authorization. No runtime shell script, `lp`, `lpadmin`, `osascript`, Python process, custom backend, kernel extension, or privileged daemon is involved.
+Queue registration uses CUPS administration APIs in process to create a permanent, unshared queue at `ipp://127.0.0.1:8631/ipp/print`. The agent asks CUPS for the selected destination’s paper dimensions and hardware imageable areas, then generates the PDF-only queue descriptor that Core Printing uses. This makes Preview’s **Print Entire Image** scaling match the real printer instead of applying slowprint-specific margins. Changing destinations refreshes that descriptor automatically. It is not a vendor driver and has no executable filter or backend. macOS may request printer-administration authorization. No runtime shell script, `lp`, `lpadmin`, `osascript`, Python process, custom backend, kernel extension, or privileged daemon is involved.
 
 The agent is registered with Apple’s `SMAppService` framework and starts for the signed-in user at login. The configuration app communicates with it over a same-user XPC service. Quitting the app leaves printing active. Choosing **Stop slowprint** performs a graceful shutdown, removes the virtual queue, and unregisters the agent, so the queue exists exactly while its processor is available.
 
@@ -62,7 +62,7 @@ slowprint excludes itself from destination choices by stable ID, queue name, URI
 | `SlowprintCore` | Typed jobs/config, pacing plans, adapter registry, persistence contracts |
 | `SlowprintIPP` | Binary IPP codec, nonblocking HTTP server, job/service operations |
 | `SlowprintPDF` | Memory/file source payloads and PDFKit child-document slicing |
-| `SlowprintCUPS` | Configured destination discovery, capabilities, submission, status |
+| `SlowprintCUPS` | Destination discovery, capabilities, media geometry, queue descriptor generation, submission, and status |
 | `CCUPSBridge` | Small ownership-audited C bridge over system libcups |
 | `SlowprintAgentControl` | `SMAppService` lifecycle and same-user XPC contracts |
 | `SlowprintAgentKit` | Agent-owned listener, coordinator, queue, and graceful shutdown |
@@ -120,12 +120,12 @@ Packaging automatically discovers a Developer ID Application identity and, when 
 export SLOWPRINT_CODESIGN_IDENTITY='Developer ID Application: …'
 export SLOWPRINT_INSTALLER_IDENTITY='Developer ID Installer: …'
 export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
-just release 0.1.5
+just release 0.1.6
 ```
 
-`just notarize 0.1.5` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
+`just notarize 0.1.6` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
 
-`just release 0.1.5` requires all three identities/profile values, whether discovered or explicitly supplied, and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+`just release 0.1.6` requires all three identities/profile values, whether discovered or explicitly supplied, and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
 
 An ad-hoc bundle can still be built on a Mac without a signing identity, but Tahoe may reject its managed `SMAppService` agent. `just install-user` automatically uses an available Developer ID or Apple Development identity so local agent testing works when either certificate is installed.
 
@@ -171,7 +171,7 @@ Adapters describe settings; they do not submit jobs, parse IPP, own C pointers, 
 just test
 ```
 
-Tests use protocol mocks for destinations, capability providers, submitters, job monitors, PDF slicers, clocks, persistence, and service handlers. Loopback IPP tests do not print physical pages. Default CUPS tests enumerate only; they never submit. Live physical-print tests are intentionally absent from the default suite.
+Tests use protocol mocks for destinations, capability and media-geometry providers, queue refreshes, submitters, job monitors, PDF slicers, clocks, persistence, and service handlers. The V24 regression tests require generated imageable areas to match mocked destination hardware margins exactly. Loopback IPP tests do not print physical pages. Default CUPS tests enumerate only; they never submit. Live physical-print tests are intentionally absent from the default suite.
 
 ## Security and privacy
 

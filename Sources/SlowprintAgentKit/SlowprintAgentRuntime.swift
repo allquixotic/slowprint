@@ -16,6 +16,7 @@ public protocol AgentIPPServing: Sendable {
 
 public protocol AgentQueueManaging: Sendable {
     func ensure(_ registration: LocalPrinterRegistration) async throws
+    func refresh(_ registration: LocalPrinterRegistration) async throws
     func removeOwnedPrinter(named name: String) async throws
 }
 
@@ -40,6 +41,11 @@ public actor CUPSAgentQueueManager: AgentQueueManaging {
         try await registrar.ensure(registration)
     }
 
+    public func refresh(_ registration: LocalPrinterRegistration) async throws {
+        await registrar.invalidate()
+        try await registrar.ensure(registration)
+    }
+
     public func removeOwnedPrinter(named name: String) async throws {
         try await backend.removeOwnedPrinter(named: name)
         await registrar.invalidate()
@@ -60,26 +66,27 @@ public actor SlowprintAgentRuntime: SlowprintAgentRuntimeControlling {
     private let configurationStore: any ConfigurationPersisting
     private let listener: any AgentIPPServing
     private let queueManager: any AgentQueueManaging
+    private let queueDescriptorProvider: any AgentQueueDescriptorPreparing
     private let coordinator: any AgentPrintCoordinating
     private let printerService: IPPPrinterService
-    private let queueDescriptorURL: URL
     private var port: Int?
+    private var deviceURI: String?
     private var isStarting = false
 
     public init(
         configurationStore: any ConfigurationPersisting,
         listener: any AgentIPPServing,
         queueManager: any AgentQueueManaging,
+        queueDescriptorProvider: any AgentQueueDescriptorPreparing,
         coordinator: any AgentPrintCoordinating,
         registry: IPPJobRegistry,
-        serviceUUID: UUID,
-        queueDescriptorURL: URL
+        serviceUUID: UUID
     ) {
         self.configurationStore = configurationStore
         self.listener = listener
         self.queueManager = queueManager
+        self.queueDescriptorProvider = queueDescriptorProvider
         self.coordinator = coordinator
-        self.queueDescriptorURL = queueDescriptorURL
         printerService = IPPPrinterService(
             serviceName: "slowprint",
             serviceUUID: serviceUUID,
@@ -91,12 +98,13 @@ public actor SlowprintAgentRuntime: SlowprintAgentRuntimeControlling {
     public static func live(
         configurationStore: JSONConfigurationStore,
         serviceUUID: UUID,
-        queueDescriptorURL: URL
+        generatedQueueDescriptorURL: URL
     ) -> SlowprintAgentRuntime {
         let registry = IPPJobRegistry()
+        let printerCatalog = CUPSPrinterCatalog()
         let coordinator = PrintCoordinator(
             configurationStore: configurationStore,
-            catalog: CUPSPrinterCatalog(),
+            catalog: printerCatalog,
             capabilityProvider: CUPSPrinterCapabilityProvider(),
             destinationPrinter: CUPSDestinationPrinter(),
             slicer: PDFKitSlicer(),
@@ -106,10 +114,14 @@ public actor SlowprintAgentRuntime: SlowprintAgentRuntimeControlling {
             configurationStore: configurationStore,
             listener: IPPHTTPServer(),
             queueManager: CUPSAgentQueueManager(),
+            queueDescriptorProvider: DestinationQueueDescriptorProvider(
+                catalog: printerCatalog,
+                mediaProvider: CUPSPrinterMediaGeometryProvider(),
+                outputURL: generatedQueueDescriptorURL
+            ),
             coordinator: coordinator,
             registry: registry,
-            serviceUUID: serviceUUID,
-            queueDescriptorURL: queueDescriptorURL
+            serviceUUID: serviceUUID
         )
     }
 
@@ -121,6 +133,9 @@ public actor SlowprintAgentRuntime: SlowprintAgentRuntimeControlling {
         defer { isStarting = false }
 
         let configuration = await configurationStore.load()
+        let queueDescriptorURL = try await queueDescriptorProvider.prepare(
+            configuration: configuration
+        )
         let endpoint = try await listener.start(
             configuration: IPPServerConfiguration(
                 host: "127.0.0.1",
@@ -129,23 +144,41 @@ public actor SlowprintAgentRuntime: SlowprintAgentRuntimeControlling {
             ),
             processor: IPPRequestProcessor(service: printerService)
         )
-        let deviceURI = "ipp://127.0.0.1:\(endpoint.port)\(endpoint.resourcePath)"
-        await printerService.setPrinterURI(deviceURI)
+        let currentDeviceURI = "ipp://127.0.0.1:\(endpoint.port)\(endpoint.resourcePath)"
+        await printerService.setPrinterURI(currentDeviceURI)
 
         do {
             try await queueManager.ensure(
                 LocalPrinterRegistration(
                     name: "slowprint",
-                    deviceURI: deviceURI,
+                    deviceURI: currentDeviceURI,
                     driverDescriptorURL: queueDescriptorURL
                 )
             )
             port = endpoint.port
+            deviceURI = currentDeviceURI
         } catch {
             try? await queueManager.removeOwnedPrinter(named: "slowprint")
             try? await listener.stop()
             throw error
         }
+    }
+
+    public func refreshQueueGeometry() async throws {
+        guard port != nil, let deviceURI else {
+            throw SlowprintAgentRuntimeError.notRunning
+        }
+        let configuration = await configurationStore.load()
+        let queueDescriptorURL = try await queueDescriptorProvider.prepare(
+            configuration: configuration
+        )
+        try await queueManager.refresh(
+            LocalPrinterRegistration(
+                name: "slowprint",
+                deviceURI: deviceURI,
+                driverDescriptorURL: queueDescriptorURL
+            )
+        )
     }
 
     public func stop() async throws {
@@ -168,6 +201,7 @@ public actor SlowprintAgentRuntime: SlowprintAgentRuntimeControlling {
             }
         }
         port = nil
+        deviceURI = nil
         if let firstError {
             throw firstError
         }

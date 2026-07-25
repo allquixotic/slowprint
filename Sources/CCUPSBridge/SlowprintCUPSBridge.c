@@ -3,6 +3,7 @@
 #include <cups/cups.h>
 #include <cups/http.h>
 #include <cups/ipp.h>
+#include <cups/pwg.h>
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -258,20 +259,9 @@ int sp_ensure_local_printer(
             existing->num_options,
             existing->options
         );
-        const char *existing_type = cupsGetOption(
-            "printer-type",
-            existing->num_options,
-            existing->options
-        );
-        long type = existing_type == NULL ? 0 : strtol(existing_type, NULL, 10);
         int owned = sp_contains_case_insensitive(existing_info, "slowprint")
             || sp_contains_case_insensitive(existing_model, "slowprint")
             || (existing_uri != NULL && strcmp(existing_uri, device_uri) == 0);
-        int current = existing_uri != NULL
-            && strcmp(existing_uri, device_uri) == 0
-            && (type & CUPS_PRINTER_DISCOVERED) == 0
-            && existing_info != NULL
-            && strcmp(existing_info, "slowprint") == 0;
         cupsFreeDests(1, existing);
         if (!owned) {
             char message[1024];
@@ -284,9 +274,6 @@ int sp_ensure_local_printer(
             );
             sp_set_error(error_message, message);
             return 0;
-        }
-        if (current) {
-            return 1;
         }
     }
 
@@ -661,6 +648,163 @@ void sp_free_capabilities(SPCapabilityList *list) {
         }
         free(capability->values);
         free(capability->labels);
+    }
+    free(list->items);
+    list->items = NULL;
+    list->count = 0;
+}
+
+int sp_copy_media(
+    const char *printer_identifier,
+    SPMediaList *output,
+    char **error_message
+) {
+    if (output == NULL) {
+        sp_set_error(error_message, "Media output pointer is null.");
+        return 0;
+    }
+    output->count = 0;
+    output->items = NULL;
+
+    cups_dest_t *destinations = NULL;
+    int destination_count = cupsGetDests(&destinations);
+    cups_dest_t *destination = sp_find_destination(
+        printer_identifier,
+        destination_count,
+        destinations
+    );
+    if (destination == NULL) {
+        cupsFreeDests(destination_count, destinations);
+        sp_set_error(error_message, "Printer destination was not found.");
+        return 0;
+    }
+
+    char resource[1024];
+    http_t *http = sp_connect(destination, resource, sizeof(resource), error_message);
+    if (http == NULL) {
+        cupsFreeDests(destination_count, destinations);
+        return 0;
+    }
+    cups_dinfo_t *info = cupsCopyDestInfo(http, destination);
+    if (info == NULL) {
+        httpClose(http);
+        cupsFreeDests(destination_count, destinations);
+        sp_set_last_cups_error(error_message);
+        return 0;
+    }
+
+    int media_count = cupsGetDestMediaCount(
+        http,
+        destination,
+        info,
+        CUPS_MEDIA_FLAGS_DEFAULT
+    );
+    if (media_count <= 0) {
+        cupsFreeDestInfo(info);
+        httpClose(http);
+        cupsFreeDests(destination_count, destinations);
+        sp_set_error(error_message, "Printer reports no supported media geometry.");
+        return 0;
+    }
+
+    SPMedia *items = calloc((size_t)media_count, sizeof(SPMedia));
+    if (items == NULL) {
+        cupsFreeDestInfo(info);
+        httpClose(http);
+        cupsFreeDests(destination_count, destinations);
+        sp_set_error(error_message, "Could not allocate printer media geometry.");
+        return 0;
+    }
+
+    cups_size_t default_size;
+    int has_default = cupsGetDestMediaDefault(
+        http,
+        destination,
+        info,
+        CUPS_MEDIA_FLAGS_DEFAULT,
+        &default_size
+    );
+
+    for (int index = 0; index < media_count; index++) {
+        cups_size_t size;
+        if (!cupsGetDestMediaByIndex(
+                http,
+                destination,
+                info,
+                index,
+                CUPS_MEDIA_FLAGS_DEFAULT,
+                &size
+            )) {
+            sp_free_media(&(SPMediaList){
+                .count = (size_t)media_count,
+                .items = items,
+            });
+            cupsFreeDestInfo(info);
+            httpClose(http);
+            cupsFreeDests(destination_count, destinations);
+            sp_set_last_cups_error(error_message);
+            return 0;
+        }
+
+        const pwg_media_t *known_media = pwgMediaForPWG(size.media);
+        if (known_media == NULL) {
+            known_media = pwgMediaForSize(size.width, size.length);
+        }
+        const char *ppd_name = known_media == NULL ? NULL : known_media->ppd;
+        const char *localized = cupsLocalizeDestMedia(
+            http,
+            destination,
+            info,
+            CUPS_MEDIA_FLAGS_DEFAULT,
+            &size
+        );
+
+        SPMedia *item = &items[index];
+        item->ppd_name = strdup(
+            ppd_name == NULL || ppd_name[0] == '\0' ? size.media : ppd_name
+        );
+        item->display_name = strdup(
+            localized == NULL || localized[0] == '\0'
+                ? (ppd_name == NULL ? size.media : ppd_name)
+                : localized
+        );
+        item->width = size.width;
+        item->length = size.length;
+        item->bottom = size.bottom;
+        item->left = size.left;
+        item->right = size.right;
+        item->top = size.top;
+        item->is_default = has_default
+            && strcmp(size.media, default_size.media) == 0;
+
+        if (item->ppd_name == NULL || item->display_name == NULL) {
+            sp_free_media(&(SPMediaList){
+                .count = (size_t)media_count,
+                .items = items,
+            });
+            cupsFreeDestInfo(info);
+            httpClose(http);
+            cupsFreeDests(destination_count, destinations);
+            sp_set_error(error_message, "Could not copy printer media names.");
+            return 0;
+        }
+    }
+
+    cupsFreeDestInfo(info);
+    httpClose(http);
+    cupsFreeDests(destination_count, destinations);
+    output->count = (size_t)media_count;
+    output->items = items;
+    return 1;
+}
+
+void sp_free_media(SPMediaList *list) {
+    if (list == NULL || list->items == NULL) {
+        return;
+    }
+    for (size_t index = 0; index < list->count; index++) {
+        free(list->items[index].ppd_name);
+        free(list->items[index].display_name);
     }
     free(list->items);
     list->items = NULL;

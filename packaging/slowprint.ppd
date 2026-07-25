@@ -31,9 +31,9 @@
 *CloseUI: *PageRegion
 *DefaultImageableArea: Letter
 *DefaultPaperDimension: Letter
-*ImageableArea A4: "18 36 577.275590551181 805.889763779528"
+*ImageableArea A4: "11.9906 11.9906 583.2850 829.8992"
 *PaperDimension A4: "595.275590551181 841.889763779528"
-*ImageableArea Letter: "18 36 594 756"
+*ImageableArea Letter: "11.9906 11.9906 600.0094 780.0094"
 *PaperDimension Letter: "612 792"
 *OpenUI *Duplex/2-Sided Printing: PickOne
 *OrderDependency: 10 AnySetup *Duplex

@@ -17,7 +17,7 @@ rg -q 'cupsDoFileRequest' "$BRIDGE"
 rg -q '"/admin/"' "$BRIDGE"
 rg -q 'host: "127\.0\.0\.1"' "$AGENT_RUNTIME"
 rg -q 'port: 8_631' "$AGENT_RUNTIME"
-rg -q 'deviceURI = "ipp://127\.0\.0\.1:' "$AGENT_RUNTIME"
+rg -q 'currentDeviceURI = "ipp://127\.0\.0\.1:' "$AGENT_RUNTIME"
 rg -q 'queueDescriptorURL' "$AGENT_RUNTIME"
 rg -q 'slowprint\.ppd' "$PACKAGE_SCRIPT"
 

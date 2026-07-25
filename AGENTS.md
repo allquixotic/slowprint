@@ -10,9 +10,9 @@ Rules apply to whole repository.
 - Keep runtime work in process. Never invoke `lp`, `lpr`, `lpstat`, `osascript`, shell, or Python from app.
 - Preserve driverless IPP document transport. Do not add a custom CUPS backend,
   executable filter, vendor driver, kernel extension, or privileged daemon. The
-  bundled static queue-description PPD is permitted only to make the permanent
-  IPP queue visible to Core Printing; it must route PDF unchanged and pass
-  `cupstestppd`.
+  queue-description PPD is permitted only to make the permanent IPP queue
+  visible to Core Printing; it must derive media geometry from the selected
+  destination, route PDF unchanged, and pass `cupstestppd`.
 - Never advertise document format unless decoder and tests support it.
 - Never treat job submission as physical completion. Wait for terminal destination state before pacing next child.
 - Keep automatic-duplex limitation explicit: printer controls interval between sides. Impression pacing multiplies post-sheet delay.
@@ -44,6 +44,7 @@ Dependencies point to exact reviewed versions. Update version, `Package.resolved
 - Add or update tests with behavior changes.
 - Printer-specific support belongs in adapter conforming to `PrinterSettingAdapter`; generic behavior must remain usable.
 - Unknown vendor settings pass through as raw IPP/CUPS strings. Do not guess semantic mappings.
+- Every advertised paper dimension and imageable area comes from the selected destination. Never add fixed virtual-printer margins or claim borderless geometry not reported by CUPS.
 - Preserve source jobs until all child jobs terminate or cancel; always clean owned spill files.
 
 ## Verification

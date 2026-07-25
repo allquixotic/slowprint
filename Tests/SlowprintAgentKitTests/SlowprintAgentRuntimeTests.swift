@@ -13,11 +13,18 @@ struct SlowprintAgentRuntimeTests {
         let runtime = makeRuntime(events: events)
 
         try await runtime.start()
-        #expect(await events.values() == ["listener.start", "queue.ensure"])
+        #expect(
+            await events.values() == [
+                "descriptor.prepare",
+                "listener.start",
+                "queue.ensure",
+            ]
+        )
 
         try await runtime.stop()
         #expect(
             await events.values() == [
+                "descriptor.prepare",
                 "listener.start",
                 "queue.ensure",
                 "coordinator.shutdown",
@@ -27,7 +34,7 @@ struct SlowprintAgentRuntimeTests {
         )
 
         try await runtime.stop()
-        #expect(await events.values().count == 5)
+        #expect(await events.values().count == 6)
     }
 
     @Test
@@ -40,10 +47,30 @@ struct SlowprintAgentRuntimeTests {
         }
         #expect(
             await events.values() == [
+                "descriptor.prepare",
                 "listener.start",
                 "queue.ensure",
                 "queue.remove",
                 "listener.stop",
+            ]
+        )
+    }
+
+    @Test
+    func destinationChangeRegeneratesDescriptorAndRefreshesQueue() async throws {
+        let events = EventRecorder()
+        let runtime = makeRuntime(events: events)
+
+        try await runtime.start()
+        try await runtime.refreshQueueGeometry()
+
+        #expect(
+            await events.values() == [
+                "descriptor.prepare",
+                "listener.start",
+                "queue.ensure",
+                "descriptor.prepare",
+                "queue.refresh",
             ]
         )
     }
@@ -59,11 +86,11 @@ struct SlowprintAgentRuntimeTests {
                 events: events,
                 failEnsure: failQueueCreation
             ),
+            queueDescriptorProvider: MockQueueDescriptorProvider(events: events),
             coordinator: MockCoordinator(events: events),
             registry: IPPJobRegistry(),
             serviceUUID: UUID(uuidString: "01234567-89AB-CDEF-0123-456789ABCDEF")
-                ?? UUID(),
-            queueDescriptorURL: URL(fileURLWithPath: "/tmp/slowprint.ppd")
+                ?? UUID()
         )
     }
 }
@@ -119,8 +146,21 @@ private struct MockQueueManager: AgentQueueManaging {
         }
     }
 
+    func refresh(_ registration: LocalPrinterRegistration) async throws {
+        await events.append("queue.refresh")
+    }
+
     func removeOwnedPrinter(named name: String) async throws {
         await events.append("queue.remove")
+    }
+}
+
+private struct MockQueueDescriptorProvider: AgentQueueDescriptorPreparing {
+    let events: EventRecorder
+
+    func prepare(configuration: SlowprintConfiguration) async throws -> URL {
+        await events.append("descriptor.prepare")
+        return URL(fileURLWithPath: "/tmp/slowprint.ppd")
     }
 }
 

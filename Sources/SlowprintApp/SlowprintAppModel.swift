@@ -90,6 +90,7 @@ final class SlowprintAppModel {
                 try await configurationStore.save(configuration)
             }
             try await refreshSettings()
+            try await refreshQueueGeometryIfRunning()
         } catch {
             report(error)
         }
@@ -102,6 +103,7 @@ final class SlowprintAppModel {
         do {
             try await configurationStore.save(configuration)
             try await refreshSettings()
+            try await refreshQueueGeometryIfRunning()
         } catch {
             report(error)
         }
@@ -145,6 +147,7 @@ final class SlowprintAppModel {
         serviceState = .starting
         do {
             let snapshot = try await agentController.start()
+            try await agentController.refreshQueueGeometry()
             updateRegistrationStatus()
             apply(snapshot)
         } catch {
@@ -227,6 +230,7 @@ final class SlowprintAppModel {
                 serviceState = .stopped
                 return
             }
+            try await agentController.refreshQueueGeometry()
             updateRegistrationStatus()
             apply(snapshot)
         } catch {
@@ -265,6 +269,11 @@ final class SlowprintAppModel {
     private func updateRegistrationStatus() {
         let status = agentController.registrationStatus
         isAgentRegistered = status == .enabled || status == .requiresApproval
+    }
+
+    private func refreshQueueGeometryIfRunning() async throws {
+        guard serviceState.isRunning else { return }
+        try await agentController.refreshQueueGeometry()
     }
 
     private func apply(_ snapshot: SlowprintAgentSnapshot) {

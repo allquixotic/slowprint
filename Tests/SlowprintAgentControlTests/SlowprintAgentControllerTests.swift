@@ -104,6 +104,21 @@ struct SlowprintAgentControllerTests {
             ]
         )
     }
+
+    @Test
+    func destinationChangeRefreshesQueueThroughAgent() async throws {
+        let events = ControlEventRecorder()
+        let controller = SlowprintAgentController(
+            service: MockAgentService(events: events, status: .enabled),
+            client: MockAgentClient(events: events),
+            queueRemover: MockQueueRemover(events: events),
+            intentStore: MockIntentStore(isEnabled: true)
+        )
+
+        try await controller.refreshQueueGeometry()
+
+        #expect(await events.values() == ["client.refresh-geometry"])
+    }
 }
 
 private actor ControlEventRecorder {
@@ -167,6 +182,10 @@ private actor MockAgentClient: AgentXPCCommunicating {
     }
 
     func cancel(sourceJobID: SourceJobID) async throws {}
+
+    func refreshQueueGeometry() async throws {
+        await events.append("client.refresh-geometry")
+    }
 
     func prepareForStop() async throws {
         await events.append("client.prepare")

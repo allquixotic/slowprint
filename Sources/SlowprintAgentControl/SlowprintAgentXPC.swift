@@ -11,6 +11,9 @@ public protocol SlowprintAgentXPCProtocol {
         sourceJobID: String,
         withReply reply: @escaping (String?) -> Void
     )
+    func refreshQueueGeometry(
+        withReply reply: @escaping (String?) -> Void
+    )
     func prepareForStop(
         withReply reply: @escaping (String?) -> Void
     )
@@ -86,6 +89,12 @@ public struct SlowprintAgentXPCClient: AgentXPCCommunicating {
     public func cancel(sourceJobID: SourceJobID) async throws {
         try await requestWithoutResult { proxy, reply in
             proxy.cancelJob(sourceJobID: sourceJobID.rawValue, withReply: reply)
+        }
+    }
+
+    public func refreshQueueGeometry() async throws {
+        try await requestWithoutResult { proxy, reply in
+            proxy.refreshQueueGeometry(withReply: reply)
         }
     }
 
@@ -244,6 +253,20 @@ private final class SlowprintAgentXPCExportedObject:
         Task {
             do {
                 try await runtime.prepareForStop()
+                replyBox.reply(nil)
+            } catch {
+                replyBox.reply(error.localizedDescription)
+            }
+        }
+    }
+
+    func refreshQueueGeometry(
+        withReply reply: @escaping (String?) -> Void
+    ) {
+        let replyBox = XPCErrorReplyBox(reply)
+        Task {
+            do {
+                try await runtime.refreshQueueGeometry()
                 replyBox.reply(nil)
             } catch {
                 replyBox.reply(error.localizedDescription)

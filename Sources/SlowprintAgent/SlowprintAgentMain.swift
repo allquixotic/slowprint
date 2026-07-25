@@ -40,19 +40,9 @@ enum SlowprintAgentMain {
 
     static func main() async {
         do {
-            let resourcesURL = try appResourcesURL()
-            let queueDescriptorURL = resourcesURL.appending(
-                component: "slowprint.ppd",
-                directoryHint: .notDirectory
-            )
-            guard FileManager.default.isReadableFile(
-                atPath: queueDescriptorURL.path
-            ) else {
-                throw AgentBootstrapError.missingQueueDescriptor
-            }
-
-            let configurationURL = URL.applicationSupportDirectory
+            let applicationSupportURL = URL.applicationSupportDirectory
                 .appending(component: "slowprint", directoryHint: .isDirectory)
+            let configurationURL = applicationSupportURL
                 .appending(
                     component: "configuration.json",
                     directoryHint: .notDirectory
@@ -60,7 +50,10 @@ enum SlowprintAgentMain {
             let runtime = SlowprintAgentRuntime.live(
                 configurationStore: JSONConfigurationStore(url: configurationURL),
                 serviceUUID: serviceUUID(),
-                queueDescriptorURL: queueDescriptorURL
+                generatedQueueDescriptorURL: applicationSupportURL.appending(
+                    component: "slowprint-destination.ppd",
+                    directoryHint: .notDirectory
+                )
             )
             let xpcServer = SlowprintAgentXPCServer(runtime: runtime)
             let signalSources = installSignalHandlers(runtime: runtime)
@@ -80,31 +73,6 @@ enum SlowprintAgentMain {
             )
             exit(EXIT_FAILURE)
         }
-    }
-
-    private static func appResourcesURL() throws -> URL {
-        var size: UInt32 = 0
-        _ = _NSGetExecutablePath(nil, &size)
-        guard size > 0 else {
-            throw AgentBootstrapError.missingExecutablePath
-        }
-        var buffer = [CChar](repeating: 0, count: Int(size))
-        guard _NSGetExecutablePath(&buffer, &size) == 0 else {
-            throw AgentBootstrapError.missingExecutablePath
-        }
-        let executablePath = String(
-            decoding: buffer
-                .prefix { $0 != 0 }
-                .map { UInt8(bitPattern: $0) },
-            as: UTF8.self
-        )
-        let executableURL = URL(
-            fileURLWithPath: executablePath
-        ).resolvingSymlinksInPath()
-        return executableURL
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appending(component: "Resources", directoryHint: .isDirectory)
     }
 
     private static func serviceUUID() -> UUID {
@@ -139,20 +107,6 @@ enum SlowprintAgentMain {
             }
             source.resume()
             return source
-        }
-    }
-}
-
-private enum AgentBootstrapError: Error, LocalizedError {
-    case missingExecutablePath
-    case missingQueueDescriptor
-
-    var errorDescription: String? {
-        switch self {
-        case .missingExecutablePath:
-            "The background agent executable path is unavailable."
-        case .missingQueueDescriptor:
-            "The background agent cannot find slowprint.ppd."
         }
     }
 }

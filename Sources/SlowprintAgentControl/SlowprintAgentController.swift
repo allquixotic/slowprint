@@ -87,6 +87,10 @@ public final class SlowprintAgentController {
         try await client.snapshot()
     }
 
+    public func refreshQueueGeometry() async throws {
+        try await client.refreshQueueGeometry()
+    }
+
     public func cancel(sourceJobID: SourceJobID) async throws {
         try await client.cancel(sourceJobID: sourceJobID)
     }
