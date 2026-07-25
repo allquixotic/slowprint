@@ -79,6 +79,10 @@ int sp_ensure_local_printer(
     const char *ppd_path,
     char **error_message
 );
+int sp_remove_owned_local_printer(
+    const char *printer_name,
+    char **error_message
+);
 
 void sp_free_error(char *error_message);
 

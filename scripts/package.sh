@@ -4,8 +4,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/scripts/lib/app_icon.sh"
 source "$ROOT/scripts/lib/release_artifacts.sh"
+source "$ROOT/scripts/lib/signing_identity.sh"
 MODE="${1:-bundle}"
-VERSION="${2:-0.1.4}"
+VERSION="${2:-0.1.5}"
 BUILD_DIR="$ROOT/build"
 DIST_DIR="$ROOT/dist"
 APP="$BUILD_DIR/slowprint.app"
@@ -14,8 +15,8 @@ PKG="$DIST_DIR/slowprint-${VERSION}.pkg"
 APP_ZIP="$BUILD_DIR/slowprint-${VERSION}.zip"
 ENTITLEMENTS="$ROOT/packaging/slowprint.entitlements"
 APP_ICON_MASTER="$ROOT/packaging/assets/slowprint-app-icon-1024.png"
-CODESIGN_IDENTITY="${SLOWPRINT_CODESIGN_IDENTITY:-}"
-INSTALLER_IDENTITY="${SLOWPRINT_INSTALLER_IDENTITY:-}"
+CODESIGN_IDENTITY="$(resolve_application_identity)"
+INSTALLER_IDENTITY="$(resolve_installer_identity)"
 NOTARY_PROFILE="${SLOWPRINT_NOTARY_PROFILE:-}"
 
 require_command() {
@@ -44,14 +45,22 @@ build_bundle() {
   swift build --package-path "$ROOT" -c release
   BIN_DIR="$(swift build --package-path "$ROOT" -c release --show-bin-path)"
 
-  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+  mkdir -p \
+    "$APP/Contents/MacOS" \
+    "$APP/Contents/Resources" \
+    "$APP/Contents/Library/LaunchAgents"
   install -m 0755 "$BIN_DIR/slowprint" "$APP/Contents/MacOS/slowprint"
+  install -m 0755 "$BIN_DIR/slowprint-agent" \
+    "$APP/Contents/MacOS/slowprint-agent"
   install -m 0644 "$ROOT/packaging/Info.plist" "$APP/Contents/Info.plist"
   install -m 0644 "$ROOT/packaging/PrivacyInfo.xcprivacy" \
     "$APP/Contents/Resources/PrivacyInfo.xcprivacy"
   install -m 0644 "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
   install -m 0644 "$ROOT/packaging/slowprint.ppd" \
     "$APP/Contents/Resources/slowprint.ppd"
+  install -m 0644 \
+    "$ROOT/packaging/com.allquixotic.slowprint.agent.plist" \
+    "$APP/Contents/Library/LaunchAgents/com.allquixotic.slowprint.agent.plist"
   install -m 0644 "$ROOT/THIRD_PARTY_NOTICES.md" \
     "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
   install_macos_app_icon "$APP_ICON_MASTER" "$APP"
@@ -67,13 +76,18 @@ build_bundle() {
   if [[ -n "$CODESIGN_IDENTITY" ]]; then
     echo "Signing app with configured Developer ID Application identity…"
     codesign --force --options runtime --timestamp \
+      --sign "$CODESIGN_IDENTITY" \
+      "$APP/Contents/MacOS/slowprint-agent"
+    codesign --force --options runtime --timestamp \
       --entitlements "$ENTITLEMENTS" \
       --sign "$CODESIGN_IDENTITY" "$APP"
   else
-    echo "Developer ID identity not set; applying local ad-hoc signature."
+    echo "No suitable keychain identity found; applying local ad-hoc signature."
+    echo "Note: macOS Tahoe may reject an ad-hoc signed SMAppService agent."
+    codesign --force --sign - "$APP/Contents/MacOS/slowprint-agent"
     codesign --force --sign - "$APP"
   fi
-  codesign --verify --strict --verbose=4 "$APP"
+  codesign --verify --deep --strict --verbose=4 "$APP"
   echo "App bundle: $APP"
 }
 
@@ -104,7 +118,6 @@ create_pkg() {
     --identifier "com.allquixotic.slowprint"
     --version "$VERSION"
     --install-location "/Applications"
-    --scripts "$ROOT/packaging/scripts"
   )
   if [[ -n "$INSTALLER_IDENTITY" ]]; then
     args+=(--sign "$INSTALLER_IDENTITY")

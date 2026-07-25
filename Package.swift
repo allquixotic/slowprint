@@ -17,7 +17,10 @@ let package = Package(
         .library(name: "SlowprintPDF", targets: ["SlowprintPDF"]),
         .library(name: "SlowprintCUPS", targets: ["SlowprintCUPS"]),
         .library(name: "SlowprintEngine", targets: ["SlowprintEngine"]),
+        .library(name: "SlowprintAgentControl", targets: ["SlowprintAgentControl"]),
+        .library(name: "SlowprintAgentKit", targets: ["SlowprintAgentKit"]),
         .executable(name: "slowprint", targets: ["SlowprintApp"]),
+        .executable(name: "slowprint-agent", targets: ["SlowprintAgent"]),
     ],
     dependencies: [
         .package(
@@ -65,14 +68,38 @@ let package = Package(
             ],
             swiftSettings: strictSwift
         ),
+        .target(
+            name: "SlowprintAgentControl",
+            dependencies: ["SlowprintCore", "SlowprintCUPS"],
+            swiftSettings: strictSwift
+        ),
+        .target(
+            name: "SlowprintAgentKit",
+            dependencies: [
+                "SlowprintAgentControl",
+                "SlowprintCore",
+                "SlowprintCUPS",
+                "SlowprintEngine",
+                "SlowprintIPP",
+                "SlowprintPDF",
+            ],
+            swiftSettings: strictSwift
+        ),
+        .executableTarget(
+            name: "SlowprintAgent",
+            dependencies: [
+                "SlowprintAgentControl",
+                "SlowprintAgentKit",
+                "SlowprintCore",
+            ],
+            swiftSettings: strictSwift
+        ),
         .executableTarget(
             name: "SlowprintApp",
             dependencies: [
+                "SlowprintAgentControl",
                 "SlowprintCore",
-                "SlowprintIPP",
-                "SlowprintPDF",
                 "SlowprintCUPS",
-                "SlowprintEngine",
             ],
             swiftSettings: strictSwift
         ),
@@ -105,6 +132,21 @@ let package = Package(
                 "SlowprintCore",
                 "SlowprintIPP",
                 "SlowprintEngine",
+            ],
+            swiftSettings: strictSwift
+        ),
+        .testTarget(
+            name: "SlowprintAgentControlTests",
+            dependencies: ["SlowprintAgentControl"],
+            swiftSettings: strictSwift
+        ),
+        .testTarget(
+            name: "SlowprintAgentKitTests",
+            dependencies: [
+                "SlowprintAgentKit",
+                "SlowprintCore",
+                "SlowprintCUPS",
+                "SlowprintIPP",
             ],
             swiftSettings: strictSwift
         ),

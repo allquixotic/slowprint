@@ -10,6 +10,7 @@
 6. Install per user without admin when possible. Produce signed, notarized DMG and PKG.
 7. Use Swift 6.3 stable, strict concurrency, typed models, SwiftUI, PDFKit, CUPS, and nonblocking network I/O.
 8. Register the slowprint queue automatically so it appears in standard macOS print dialogs without a manual System Settings step.
+9. Keep printing available after the configuration app quits by running the print service as a per-user background agent.
 
 ## §C Constraints
 
@@ -23,7 +24,8 @@
 8. Signing credentials come only from keychain or environment. Repository contains no identity, team ID, password, or API key.
 9. Long work runs outside `MainActor`. UI updates run on `MainActor`.
 10. Repository changes preserve Apache-2.0 licensing and SwiftPM reproducibility.
-11. Runtime queue registration uses in-process CUPS administration APIs and may request macOS printer-administration authorization. Runtime never spawns `lpadmin`; package installation may register the same permanent queue while already elevated.
+11. Runtime queue registration uses in-process CUPS administration APIs and may request macOS printer-administration authorization. Runtime never spawns `lpadmin`; package installation does not create a queue without a live agent.
+12. Background execution uses an embedded `SMAppService` LaunchAgent. It never installs a privileged daemon or launches a script.
 
 ## §I Invariants
 
@@ -43,6 +45,10 @@
 14. Pause duration uses one native numeric Stepper labeled `Seconds`, aligned as a standard Form row, constrained to 0–3,600 seconds, with no duplicate visible unit label.
 15. The IPP listener uses fixed loopback address `127.0.0.1:8631`. Registration creates or repairs one permanent, unshared `slowprint` queue using the bundled driverless queue descriptor. An unrelated conflicting queue produces an actionable error and is never overwritten.
 16. Standard Core Printing must instantiate the registered queue, and Preview’s printer popup must expose it as `slowprint`. A temporary/discovered CUPS destination or `lpstat` visibility alone does not satisfy registration.
+17. The LaunchAgent solely owns the IPP listener, print coordinator, source payloads, and virtual queue. Closing or quitting the SwiftUI app does not interrupt it.
+18. Agent start binds the listener before adding the queue. Controlled stop removes the queue before agent termination. If the agent is unreachable, the app unregisters it and removes an owned stale queue as fallback.
+19. App and agent exchange health, job snapshots, cancellation, and graceful-stop requests through a same-user native XPC service. Runtime control never uses shell commands or polling files.
+20. Start/stop intent persists. A stopped agent stays stopped across app launches; an enabled agent starts at login and loads shared persisted print configuration for each accepted source job.
 
 ## §V Verification
 
@@ -62,6 +68,13 @@
 14. Source regression test requires the formatted, bounded native Stepper and rejects the nested titled TextField or a separate lowercase `seconds` label.
 15. Mocked tests cover first registration, duplicate registration, retry after failure, and changed registration. An installed-app test verifies one permanent queue remains usable across an app restart on the fixed port.
 16. `TestV16_CorePrintingQueue` rejects `CUPS-Create-Local-Printer`, requires permanent `CUPS-Add-Modify-Printer` registration with the bundled descriptor, and live release verification requires non-nil `NSPrinter(name: "slowprint")` plus a `slowprint` item in Preview’s printer popup.
+17. `SlowprintAgentRuntimeTests` mock listener and queue dependencies to prove bind-before-add, remove-before-stop, failed-start cleanup, and idempotent stop.
+18. `SlowprintAgentControllerTests` mock service registration, XPC, and queue removal to prove persistent start intent, graceful stop, and stale-queue fallback.
+19. `TestV19_LaunchAgentPackaging` requires the embedded helper executable, LaunchAgent plist, `BundleProgram`, same-user Mach service, nested signing, and no package-time queue creation.
+20. Live release verification proves the agent, loopback listener, and queue survive UI termination; stopping through the UI removes the queue and terminates the agent; restarting restores both without printing a page.
+21. `SlowprintAgentControllerTests.firstRegistrationAcceptsTahoeNotFoundStatus` proves an unregistered Tahoe agent reporting `.notFound` still attempts registration before declaring the bundle invalid.
+22. `TestV22_SigningIdentityDiscovery` proves packaging selects available Developer ID Application and Installer identities from the keychain without embedding a developer name or team ID, and warns when falling back to an ad-hoc signature that Tahoe cannot launch as an `SMAppService` agent.
+23. `XPCRequestDeadlineTests` prove an unresponsive registered agent cannot indefinitely block graceful stop, unregister, or stale-queue cleanup.
 
 ## §T Tasks
 
@@ -77,6 +90,7 @@
 | T8 | x | Verify clean build/tests/artifacts and finish user/contributor documentation. |
 | T9 | x | Implement automatic queue-registration foundations and stable listener addressing. (§I15, §V15) |
 | T10 | x | Replace temporary discovery with permanent Core Printing registration. (§I15, §I16, §V16) |
+| T11 | x | Move listener and queue ownership to a persistent per-user LaunchAgent with native XPC lifecycle control. (§I17–§I20, §V17–§V20) |
 
 ## §B Bugs
 
@@ -87,3 +101,6 @@
 | B3 | 2026-07-24 | A titled TextField nested inside LabeledContent rendered a second label in the value column, wrapping `Seconds` and duplicating a separate unit string. | V14 |
 | B4 | 2026-07-24 | Bonjour advertisement alone did not create a configured macOS print destination, so Preview had no guaranteed `slowprint` queue to enumerate. | V15 |
 | B5 | 2026-07-24 | `CUPS-Create-Local-Printer` produced a discovered temporary destination that Preview filtered and CUPS later garbage-collected; verification checked only `lpstat`, not Core Printing. | V16 |
+| B6 | 2026-07-24 | Tahoe reported an embedded agent with no Background Task Management record as `.notFound`; the controller rejected it before attempting first registration. | V21 |
+| B7 | 2026-07-24 | Replacing an already registered app with an ad-hoc signed development bundle passed static signature verification but left Tahoe’s embedded `SMAppService` helper unable to satisfy its managed launch constraint. | V22 |
+| B8 | 2026-07-24 | A registered Mach service that launchd could not spawn left the XPC request pending forever, so Stop never advanced to unregistering the agent or removing its stale queue. | V23 |

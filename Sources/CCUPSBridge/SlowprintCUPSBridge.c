@@ -400,6 +400,115 @@ int sp_ensure_local_printer(
     return 1;
 }
 
+int sp_remove_owned_local_printer(
+    const char *printer_name,
+    char **error_message
+) {
+    if (printer_name == NULL || printer_name[0] == '\0') {
+        sp_set_error(error_message, "Printer name is required.");
+        return 0;
+    }
+
+    cups_dest_t *destinations = NULL;
+    int destination_count = cupsGetDests(&destinations);
+    if (destination_count < 0) {
+        sp_set_last_cups_error(error_message);
+        return 0;
+    }
+    cups_dest_t *existing = cupsGetDest(
+        printer_name,
+        NULL,
+        destination_count,
+        destinations
+    );
+    if (existing == NULL) {
+        cupsFreeDests(destination_count, destinations);
+        return 1;
+    }
+
+    const char *existing_info = cupsGetOption(
+        "printer-info",
+        existing->num_options,
+        existing->options
+    );
+    const char *existing_model = cupsGetOption(
+        "printer-make-and-model",
+        existing->num_options,
+        existing->options
+    );
+    const char *existing_uri = cupsGetOption(
+        "device-uri",
+        existing->num_options,
+        existing->options
+    );
+    int owned = sp_contains_case_insensitive(existing_info, "slowprint")
+        || sp_contains_case_insensitive(existing_model, "slowprint")
+        || (
+            existing_uri != NULL
+            && strcmp(
+                existing_uri,
+                "ipp://127.0.0.1:8631/ipp/print"
+            ) == 0
+        );
+    cupsFreeDests(destination_count, destinations);
+    if (!owned) {
+        sp_set_error(
+            error_message,
+            "The queue named \"slowprint\" is not owned by slowprint and was not removed."
+        );
+        return 0;
+    }
+
+    ipp_t *request = ippNewRequest(IPP_OP_CUPS_DELETE_PRINTER);
+    if (request == NULL) {
+        sp_set_error(error_message, "Could not allocate the CUPS removal request.");
+        return 0;
+    }
+
+    char printer_uri[1024];
+    int uri_length = snprintf(
+        printer_uri,
+        sizeof(printer_uri),
+        "ipp://localhost/printers/%s",
+        printer_name
+    );
+    if (uri_length < 0 || (size_t)uri_length >= sizeof(printer_uri)) {
+        ippDelete(request);
+        sp_set_error(error_message, "Printer name is too long.");
+        return 0;
+    }
+    ippAddString(
+        request,
+        IPP_TAG_OPERATION,
+        IPP_TAG_URI,
+        "printer-uri",
+        NULL,
+        printer_uri
+    );
+    ippAddString(
+        request,
+        IPP_TAG_OPERATION,
+        IPP_TAG_NAME,
+        "requesting-user-name",
+        NULL,
+        cupsUser()
+    );
+
+    ipp_t *response = cupsDoRequest(CUPS_HTTP_DEFAULT, request, "/admin/");
+    if (response == NULL) {
+        sp_set_last_cups_error(error_message);
+        return 0;
+    }
+    ipp_status_t status = ippGetStatusCode(response);
+    if (status >= IPP_STATUS_ERROR_BAD_REQUEST) {
+        sp_set_error(error_message, ippErrorString(status));
+        ippDelete(response);
+        return 0;
+    }
+    ippDelete(response);
+    return 1;
+}
+
 void sp_free_printers(SPPrinterList *list) {
     if (list == NULL || list->items == NULL) {
         return;

@@ -10,10 +10,11 @@ struct SlowprintContentView: View {
                 Section("Virtual printer") {
                     Label(model.serviceState.label, systemImage: serviceIcon)
                         .foregroundStyle(serviceColor)
-                    if model.serviceState.isRunning {
+                    if model.canStopService {
                         Button("Stop slowprint") {
                             Task { await model.stopService() }
                         }
+                        .disabled(model.serviceState == .stopping)
                     } else {
                         Button("Start slowprint") {
                             Task { await model.startService() }
@@ -57,6 +58,7 @@ struct SlowprintContentView: View {
         switch model.serviceState {
         case .running: "printer.fill"
         case .starting: "hourglass"
+        case .stopping: "hourglass"
         case .stopped: "printer"
         case .failed: "exclamationmark.triangle.fill"
         }
@@ -66,6 +68,7 @@ struct SlowprintContentView: View {
         switch model.serviceState {
         case .running: .green
         case .starting: .orange
+        case .stopping: .orange
         case .stopped: .secondary
         case .failed: .red
         }

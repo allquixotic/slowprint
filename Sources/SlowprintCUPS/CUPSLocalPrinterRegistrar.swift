@@ -65,4 +65,20 @@ public struct CUPSLocalPrinterRegistrationBackend: LocalPrinterRegistrationBacke
             }
         }.value
     }
+
+    public func removeOwnedPrinter(named name: String) async throws {
+        try await Task.detached(priority: .utility) {
+            var errorPointer: UnsafeMutablePointer<CChar>?
+            defer {
+                sp_free_error(errorPointer)
+            }
+
+            let succeeded = name.withCString { printerName in
+                sp_remove_owned_local_printer(printerName, &errorPointer)
+            }
+            guard succeeded != 0 else {
+                throw CUPSBridgeSupport.bridgeError(errorPointer)
+            }
+        }.value
+    }
 }

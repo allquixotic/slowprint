@@ -1,11 +1,8 @@
 import Foundation
 import Observation
-import ServiceManagement
+import SlowprintAgentControl
 import SlowprintCore
 import SlowprintCUPS
-import SlowprintEngine
-import SlowprintIPP
-import SlowprintPDF
 
 @MainActor
 @Observable
@@ -13,6 +10,7 @@ final class SlowprintAppModel {
     enum ServiceState: Equatable {
         case stopped
         case starting
+        case stopping
         case running(port: Int)
         case failed(String)
 
@@ -20,7 +18,8 @@ final class SlowprintAppModel {
             switch self {
             case .stopped: "Stopped"
             case .starting: "Starting…"
-            case let .running(port): "Running on port \(port)"
+            case .stopping: "Stopping…"
+            case let .running(port): "Background service running on port \(port)"
             case .failed: "Needs attention"
             }
         }
@@ -37,20 +36,17 @@ final class SlowprintAppModel {
     var serviceState: ServiceState = .stopped
     var isRefreshing = false
     var errorMessage: String?
-    var launchAtLogin = false
+    private(set) var isAgentRegistered = false
+
+    var canStopService: Bool {
+        isAgentRegistered || serviceState.isRunning || serviceState == .starting
+    }
 
     @ObservationIgnored private let configurationStore: JSONConfigurationStore
     @ObservationIgnored private let catalog = CUPSPrinterCatalog()
     @ObservationIgnored private let capabilityProvider = CUPSPrinterCapabilityProvider()
     @ObservationIgnored private let adapterRegistry = PrinterAdapterRegistry.standard
-    @ObservationIgnored private let registry = IPPJobRegistry()
-    @ObservationIgnored private let server = IPPHTTPServer()
-    @ObservationIgnored private let queueRegistrar = AutomaticQueueRegistrar(
-        backend: CUPSLocalPrinterRegistrationBackend()
-    )
-    @ObservationIgnored private let coordinator: PrintCoordinator
-    @ObservationIgnored private let printerService: IPPPrinterService
-    @ObservationIgnored private let serviceUUID: UUID
+    @ObservationIgnored private let agentController: SlowprintAgentController
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
@@ -60,31 +56,11 @@ final class SlowprintAppModel {
             .appending(component: "configuration.json", directoryHint: .notDirectory)
         let store = JSONConfigurationStore(url: configurationURL)
         configurationStore = store
-
-        let defaults = UserDefaults.standard
-        if let stored = defaults.string(forKey: "slowprint.serviceUUID"),
-           let uuid = UUID(uuidString: stored)
-        {
-            serviceUUID = uuid
-        } else {
-            let uuid = UUID()
-            serviceUUID = uuid
-            defaults.set(uuid.uuidString.lowercased(), forKey: "slowprint.serviceUUID")
-        }
-        let newCoordinator = PrintCoordinator(
-            configurationStore: store,
-            catalog: catalog,
-            capabilityProvider: capabilityProvider,
-            destinationPrinter: CUPSDestinationPrinter(),
-            slicer: PDFKitSlicer(),
-            ippRegistry: registry
-        )
-        coordinator = newCoordinator
-        printerService = IPPPrinterService(
-            serviceName: "slowprint",
-            serviceUUID: serviceUUID,
-            registry: registry,
-            delegate: newCoordinator
+        agentController = SlowprintAgentController(
+            service: SystemAgentServiceRegistration(),
+            client: SlowprintAgentXPCClient(),
+            queueRemover: CUPSAgentQueueRemover(),
+            intentStore: UserDefaultsAgentIntentStore()
         )
     }
 
@@ -92,9 +68,8 @@ final class SlowprintAppModel {
         guard !hasStarted else { return }
         hasStarted = true
         configuration = await configurationStore.load()
-        launchAtLogin = SMAppService.mainApp.status == .enabled
         await refreshPrinters()
-        await startService()
+        await startServiceIfDesired()
         startPolling()
     }
 
@@ -161,52 +136,33 @@ final class SlowprintAppModel {
     }
 
     func startService() async {
-        guard !serviceState.isRunning, serviceState != .starting else { return }
+        guard !serviceState.isRunning,
+              serviceState != .starting,
+              serviceState != .stopping
+        else {
+            return
+        }
         serviceState = .starting
         do {
-            guard let driverDescriptorURL = Bundle.main.url(
-                forResource: "slowprint", withExtension: "ppd"
-            ) else {
-                throw CUPSError.operation(
-                    "The app bundle is missing its Core Printing queue descriptor."
-                )
-            }
-            let endpoint = try await server.start(
-                configuration: IPPServerConfiguration(
-                    host: "127.0.0.1",
-                    port: 8_631,
-                    memoryBodyLimitBytes: configuration.memorySpoolLimitBytes
-                ),
-                processor: IPPRequestProcessor(service: printerService)
-            )
-            let deviceURI = "ipp://127.0.0.1:\(endpoint.port)\(endpoint.resourcePath)"
-            await printerService.setPrinterURI(deviceURI)
-            try await queueRegistrar.ensure(
-                LocalPrinterRegistration(
-                    name: "slowprint",
-                    deviceURI: deviceURI,
-                    driverDescriptorURL: driverDescriptorURL
-                )
-            )
-            serviceState = .running(port: endpoint.port)
+            let snapshot = try await agentController.start()
+            updateRegistrationStatus()
+            apply(snapshot)
         } catch {
-            do {
-                try await server.stop()
-            } catch {
-                report(error)
-            }
-            await queueRegistrar.invalidate()
+            updateRegistrationStatus()
             serviceState = .failed(error.localizedDescription)
             report(error)
         }
     }
 
     func stopService() async {
+        guard serviceState != .stopping else { return }
+        serviceState = .stopping
         do {
-            try await server.stop()
-            await queueRegistrar.invalidate()
+            try await agentController.stop()
+            updateRegistrationStatus()
             serviceState = .stopped
         } catch {
+            updateRegistrationStatus()
             serviceState = .failed(error.localizedDescription)
             report(error)
         }
@@ -214,23 +170,9 @@ final class SlowprintAppModel {
 
     func cancel(job: SourceJobSnapshot) async {
         do {
-            try await coordinator.cancel(sourceJobID: job.id)
-            jobs = await coordinator.snapshots()
+            try await agentController.cancel(sourceJobID: job.id)
+            apply(try await agentController.snapshot())
         } catch {
-            report(error)
-        }
-    }
-
-    func setLaunchAtLogin(_ enabled: Bool) async {
-        do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
-                try await SMAppService.mainApp.unregister()
-            }
-            launchAtLogin = SMAppService.mainApp.status == .enabled
-        } catch {
-            launchAtLogin = SMAppService.mainApp.status == .enabled
             report(error)
         }
     }
@@ -267,7 +209,7 @@ final class SlowprintAppModel {
         pollingTask?.cancel()
         pollingTask = Task {
             while !Task.isCancelled {
-                jobs = await coordinator.snapshots()
+                await refreshAgentSnapshot()
                 do {
                     try await Task.sleep(for: .milliseconds(500))
                 } catch {
@@ -275,6 +217,59 @@ final class SlowprintAppModel {
                 }
             }
         }
+    }
+
+    private func startServiceIfDesired() async {
+        serviceState = .starting
+        do {
+            guard let snapshot = try await agentController.startIfDesired() else {
+                updateRegistrationStatus()
+                serviceState = .stopped
+                return
+            }
+            updateRegistrationStatus()
+            apply(snapshot)
+        } catch {
+            updateRegistrationStatus()
+            serviceState = .failed(error.localizedDescription)
+            report(error)
+        }
+    }
+
+    private func refreshAgentSnapshot() async {
+        let registrationStatus = agentController.registrationStatus
+        isAgentRegistered = registrationStatus == .enabled
+            || registrationStatus == .requiresApproval
+        switch registrationStatus {
+        case .enabled:
+            do {
+                apply(try await agentController.snapshot())
+            } catch {
+                if serviceState.isRunning, serviceState != .stopping {
+                    serviceState = .starting
+                }
+            }
+        case .notRegistered:
+            serviceState = .stopped
+        case .requiresApproval:
+            serviceState = .failed(
+                SlowprintAgentControlError.requiresApproval.localizedDescription
+            )
+        case .notFound:
+            serviceState = .failed(
+                SlowprintAgentControlError.serviceNotFound.localizedDescription
+            )
+        }
+    }
+
+    private func updateRegistrationStatus() {
+        let status = agentController.registrationStatus
+        isAgentRegistered = status == .enabled || status == .requiresApproval
+    }
+
+    private func apply(_ snapshot: SlowprintAgentSnapshot) {
+        jobs = snapshot.jobs
+        serviceState = .running(port: snapshot.port)
     }
 
     private func report(_ error: Error) {

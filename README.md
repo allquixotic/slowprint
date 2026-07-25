@@ -22,7 +22,7 @@ SwiftNIO is the only non-system runtime dependency. It supplies a maintained, no
 
 Automator print plug-ins can add a PDF workflow to the print panel, but they receive an exported PDF after the original print workflow and cannot reliably preserve or control printer capabilities, duplex sheet boundaries, destination completion, or a single stable virtual queue. A custom CUPS backend or executable filter would need privileged installation and depend on deprecated driver infrastructure.
 
-slowprint instead runs a driverless IPP endpoint in the user app:
+slowprint instead runs a driverless IPP endpoint in a per-user background agent:
 
 1. Launch slowprint; it registers a local `slowprint` queue with macOS automatically.
 2. Select a real destination and pacing settings in slowprint.
@@ -31,7 +31,9 @@ slowprint instead runs a driverless IPP endpoint in the user app:
 5. slowprint slices the next one- or two-page child PDF in memory.
 6. slowprint submits that child with in-process CUPS APIs, waits for terminal job state, delays, and repeats.
 
-Queue registration uses CUPS administration APIs in process to create a permanent, unshared queue at `ipp://127.0.0.1:8631/ipp/print`. A minimal bundled PPD describes that PDF-only IPP queue to Core Printing; it is not a vendor driver and has no executable filter or backend. macOS may request printer-administration authorization. The PKG performs the same registration while already elevated. No runtime shell script, `lp`, `lpadmin`, `osascript`, Python process, custom backend, kernel extension, or privileged daemon is involved.
+Queue registration uses CUPS administration APIs in process to create a permanent, unshared queue at `ipp://127.0.0.1:8631/ipp/print`. A minimal bundled PPD describes that PDF-only IPP queue to Core Printing; it is not a vendor driver and has no executable filter or backend. macOS may request printer-administration authorization. No runtime shell script, `lp`, `lpadmin`, `osascript`, Python process, custom backend, kernel extension, or privileged daemon is involved.
+
+The agent is registered with Apple’s `SMAppService` framework and starts for the signed-in user at login. The configuration app communicates with it over a same-user XPC service. Quitting the app leaves printing active. Choosing **Stop slowprint** performs a graceful shutdown, removes the virtual queue, and unregisters the agent, so the queue exists exactly while its processor is available.
 
 ## Duplex pacing
 
@@ -62,7 +64,10 @@ slowprint excludes itself from destination choices by stable ID, queue name, URI
 | `SlowprintPDF` | Memory/file source payloads and PDFKit child-document slicing |
 | `SlowprintCUPS` | Configured destination discovery, capabilities, submission, status |
 | `CCUPSBridge` | Small ownership-audited C bridge over system libcups |
-| `SlowprintApp` | SwiftUI composition, configuration, service lifecycle, live job state |
+| `SlowprintAgentControl` | `SMAppService` lifecycle and same-user XPC contracts |
+| `SlowprintAgentKit` | Agent-owned listener, coordinator, queue, and graceful shutdown |
+| `SlowprintAgent` | Embedded per-user agent executable |
+| `SlowprintApp` | SwiftUI configuration and live agent/job controls |
 | `packaging/assets` | Original 1024×1024 app-icon master used to generate the release ICNS |
 
 Strict Swift 6 concurrency checking is enabled. UI state stays on `MainActor`; listener, CUPS, PDF work, polling, and pacing use actors and asynchronous tasks.
@@ -109,18 +114,20 @@ Store notarization credentials outside the repository:
 xcrun notarytool store-credentials "slowprint-notary"
 ```
 
-Then export local identity/profile names:
+Packaging automatically discovers a Developer ID Application identity and, when present, a Developer ID Installer identity in the current keychain. Environment variables override discovery:
 
 ```sh
 export SLOWPRINT_CODESIGN_IDENTITY='Developer ID Application: …'
 export SLOWPRINT_INSTALLER_IDENTITY='Developer ID Installer: …'
 export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
-just release 0.1.4
+just release 0.1.5
 ```
 
-`just notarize 0.1.4` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
+`just notarize 0.1.5` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
 
-`just release 0.1.4` requires all three variables and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+`just release 0.1.5` requires all three identities/profile values, whether discovered or explicitly supplied, and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+
+An ad-hoc bundle can still be built on a Mac without a signing identity, but Tahoe may reject its managed `SMAppService` agent. `just install-user` automatically uses an available Developer ID or Apple Development identity so local agent testing works when either certificate is installed.
 
 Apple notarization also requires the Developer team’s current legal agreements to be accepted. `notarytool` reports that account-side condition directly; the build cannot bypass it.
 
@@ -130,8 +137,9 @@ Apple notarization also requires the Developer team’s current legal agreements
 2. Choose duplex, tray, paper type, quality, delay, and pacing basis.
 3. Wait for the sidebar to report that the virtual printer is running.
 4. Print to `slowprint` from Preview. It is added to the macOS printer list automatically on first launch.
+5. Quit the configuration app if desired. The background agent and printer remain available.
 
-The app must be running while its virtual printer is used. Enable Launch at Login in the app for unattended availability. Slowprint uses a fixed loopback address so the same permanent macOS queue remains valid across restarts. If another, unrelated queue already owns the exact name `slowprint`, the app reports the conflict instead of replacing it.
+The background agent starts at login after it is enabled. Reopen the app to change settings, inspect or cancel jobs, or choose **Stop slowprint**. Stopping unregisters the agent and removes the virtual printer; starting restores both. Slowprint uses a fixed loopback address so the same permanent macOS queue remains valid across agent restarts. If another, unrelated queue already owns the exact name `slowprint`, the agent reports the conflict instead of replacing it.
 
 ## Current intentional limits
 
@@ -139,7 +147,6 @@ The app must be running while its virtual printer is used. Enable Launch at Logi
 - Copies are advertised as one because duplicating source copies has not yet been added to the scheduler.
 - Automatic duplex hardware cannot pause between front and back; impression mode scales the post-sheet pause.
 - slowprint routes to printers already configured in macOS. Printer discovery/setup remains Apple’s job.
-- The app must remain running; Launch at Login makes that practical.
 
 ## Add printer-specific support
 

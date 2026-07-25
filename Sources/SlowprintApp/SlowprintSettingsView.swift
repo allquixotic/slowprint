@@ -80,10 +80,13 @@ struct SlowprintSettingsView: View {
             }
 
             Section {
-                Toggle("Launch slowprint at login", isOn: launchAtLoginBinding)
+                LabeledContent("Background service") {
+                    Text(model.serviceState.label)
+                        .foregroundStyle(.secondary)
+                }
             } footer: {
                 Text(
-                    "The slowprint queue is added automatically. Keep this app running while printing to it."
+                    "The background service starts at login and keeps printing after you quit this app. Use Stop slowprint in the sidebar to stop it and remove the virtual printer."
                 )
             }
         }
@@ -120,13 +123,6 @@ struct SlowprintSettingsView: View {
         Binding(
             get: { model.configuration.pauseBasis },
             set: { value in Task { await model.setPauseBasis(value) } }
-        )
-    }
-
-    private var launchAtLoginBinding: Binding<Bool> {
-        Binding(
-            get: { model.launchAtLogin },
-            set: { value in Task { await model.setLaunchAtLogin(value) } }
         )
     }
 

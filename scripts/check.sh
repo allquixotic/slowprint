@@ -16,16 +16,21 @@ fi
 bash -n scripts/bootstrap.sh scripts/check.sh scripts/package.sh \
   scripts/lib/app_icon.sh \
   scripts/lib/release_artifacts.sh \
-  packaging/scripts/postinstall \
+  scripts/lib/signing_identity.sh \
   Tests/PackagingTests/TestV14_PauseSpinnerLayout.sh \
   Tests/PackagingTests/TestV16_CorePrintingQueue.sh \
+  Tests/PackagingTests/TestV19_LaunchAgentPackaging.sh \
+  Tests/PackagingTests/TestV22_SigningIdentityDiscovery.sh \
   Tests/PackagingTests/TestV13_AppIconPackaging.sh \
   Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
 bash Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
 bash Tests/PackagingTests/TestV13_AppIconPackaging.sh
 bash Tests/PackagingTests/TestV14_PauseSpinnerLayout.sh
 bash Tests/PackagingTests/TestV16_CorePrintingQueue.sh
+bash Tests/PackagingTests/TestV19_LaunchAgentPackaging.sh
+bash Tests/PackagingTests/TestV22_SigningIdentityDiscovery.sh
 plutil -lint packaging/Info.plist packaging/slowprint.entitlements \
-  packaging/PrivacyInfo.xcprivacy >/dev/null
+  packaging/PrivacyInfo.xcprivacy \
+  packaging/com.allquixotic.slowprint.agent.plist >/dev/null
 
 echo "slowprint checks passed."

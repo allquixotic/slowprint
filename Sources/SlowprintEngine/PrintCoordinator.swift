@@ -43,6 +43,7 @@ public actor PrintCoordinator: IPPServiceDelegate {
     private var queue: [QueuedJob] = []
     private var runner: Task<Void, Never>?
     private var cancelledIDs: Set<SourceJobID> = []
+    private var activeSourceID: SourceJobID?
     private var activeDestination: ActiveDestination?
     private var activeSleep: Task<Void, Error>?
     private var snapshotsByID: [SourceJobID: SourceJobSnapshot] = [:]
@@ -111,6 +112,24 @@ public actor PrintCoordinator: IPPServiceDelegate {
         snapshotsByID.values.sorted { $0.receivedAt > $1.receivedAt }
     }
 
+    public func shutdown() async {
+        let pending = queue
+        queue.removeAll(keepingCapacity: false)
+        for queued in pending {
+            cancelledIDs.insert(queued.job.id)
+            await update(job: queued.job, state: .cancelled)
+            try? await queued.job.payload.cleanup()
+        }
+
+        if let activeSourceID {
+            try? await cancel(sourceJobID: activeSourceID)
+        }
+        let activeRunner = runner
+        activeRunner?.cancel()
+        activeSleep?.cancel()
+        await activeRunner?.value
+    }
+
     private func startRunnerIfNeeded() {
         guard runner == nil else { return }
         runner = Task {
@@ -131,6 +150,8 @@ public actor PrintCoordinator: IPPServiceDelegate {
 
     private func process(_ queued: QueuedJob) async {
         let job = queued.job
+        activeSourceID = job.id
+        defer { activeSourceID = nil }
         do {
             if cancelledIDs.contains(job.id) {
                 await update(job: job, state: .cancelled)
@@ -322,7 +343,7 @@ public actor PrintCoordinator: IPPServiceDelegate {
     }
 
     private func ensureNotCancelled(_ sourceID: SourceJobID) throws {
-        if cancelledIDs.contains(sourceID) {
+        if Task.isCancelled || cancelledIDs.contains(sourceID) {
             throw CancellationError()
         }
     }
