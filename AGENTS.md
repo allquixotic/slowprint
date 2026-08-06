@@ -20,20 +20,36 @@ Rules apply to whole repository.
 
 ## Architecture
 
-- `SlowprintCore`: models, scheduling, capability adapters, persistence contracts. No UI, PDFKit, CUPS, or NIO.
+- `SlowprintCore`: models, source-payload ownership, pacing plans, capability
+  adapters, and ordered configuration persistence. No UI, PDFKit, CUPS, or NIO.
 - `SlowprintIPP`: IPP codec, HTTP transport, service protocol. No CUPS or UI.
-- `SlowprintPDF`: PDFKit slicing and source payload access.
+- `SlowprintPDF`: PDFKit page counting and tiny child-document slicing. It
+  consumes `PayloadSnapshot` values but does not own source-payload storage.
 - `SlowprintCUPS`: configured-printer discovery, capabilities, submission, and status through in-process CUPS bridge.
+- `SlowprintEngine`: serial source-job coordination, destination completion,
+  cancellation, payload cleanup, and thermal pacing. No UI or service registration.
+- `SlowprintAgentControl`: `SMAppService` registration, same-user XPC contracts,
+  persistent start/stop intent, and stale-queue fallback.
+- `SlowprintAgentKit`: agent-owned listener, coordinator, queue registration,
+  media-geometry refresh, and graceful shutdown composition.
+- `SlowprintAgent`: embedded per-user LaunchAgent executable and process lifetime.
 - `SlowprintApp`: SwiftUI composition root. No protocol parsing or C pointer ownership.
 - `CCUPSBridge`: smallest safe C surface over system CUPS. Every copied object needs paired free path.
 
-Dependencies point to exact reviewed versions. Update version, `Package.resolved`, release notes, and tests together.
+Dependencies point to exact reviewed versions. When changing a dependency, update
+`Package.swift`, `Package.resolved`, notices when applicable, and tests together.
+For an app release, keep the version defaults in `packaging/Info.plist`,
+`scripts/package.sh`, and `justfile` synchronized with README examples and
+`CHANGELOG.md`.
 
 ## Swift
 
 - Swift 6 strict concurrency is mandatory.
 - Prefer value types, `Sendable`, actors, typed IDs, `borrowing`, and scoped ownership.
-- UI state is `@MainActor`. Network, PDF, CUPS, polling, and sleep never run on main actor.
+- UI state and lightweight UI polling orchestration are `@MainActor`. Network
+  transport, PDFKit work, CUPS calls, file I/O, and thermal pacing must never
+  block the main actor. Main-actor tasks may await XPC and `Task.sleep` because
+  both suspend rather than block.
 - Avoid `@unchecked Sendable`. If required at a C/NIO boundary, isolate it in smallest type and document invariant.
 - No force unwrap, `try!`, or silent `catch`.
 - Comments explain ownership, protocol edge cases, hardware constraints, or non-obvious concurrency—not syntax.
@@ -42,6 +58,20 @@ Dependencies point to exact reviewed versions. Update version, `Package.resolved
 
 - `SPEC.md` owns system requirements and verification invariants.
 - Add or update tests with behavior changes.
+- The LaunchAgent, not the GUI, owns the listener, source jobs, print coordinator,
+  and virtual queue. Closing or quitting the GUI must flush pending configuration
+  writes without stopping the agent.
+- Direct configuration-value controls mutate observable state synchronously.
+  Operations that also require asynchronous discovery or queue refresh must expose
+  their busy state. Persist complete snapshots in edit order and flush the latest
+  queued write before GUI termination.
+- Controlled service stop removes the owned virtual queue before unregistering the
+  agent. Preserve the idempotent stale-queue fallback for an unreachable agent.
+- Keep packaging scratch app bundles under the hidden `.build` tree and prohibit
+  simultaneous GUI instances. Never recreate a Spotlight-visible development app.
+- The shared app bundle declares `LSUIElement` so the persistent agent never owns
+  a Dock tile. Keep AppKit out of agent sources; only the GUI may promote itself
+  to regular activation and activate at launch.
 - Printer-specific support belongs in adapter conforming to `PrinterSettingAdapter`; generic behavior must remain usable.
 - Unknown vendor settings pass through as raw IPP/CUPS strings. Do not guess semantic mappings.
 - Every advertised paper dimension and imageable area comes from the selected destination. Never add fixed virtual-printer margins or claim borderless geometry not reported by CUPS.
@@ -57,7 +87,10 @@ just test
 just bundle
 ```
 
-Packaging changes also require unsigned `just dmg` and `just pkg`. Signed release requires local Developer ID credentials and `just release`.
+Packaging changes also require `just dmg` and `just pkg`. These local artifacts
+use available signing identities automatically; without them, the app is ad-hoc
+signed and the PKG may be unsigned. A distributable signed, notarized, and stapled
+release requires Developer ID credentials, a notary profile, and `just release`.
 
 The canonical icon source is `packaging/assets/slowprint-app-icon-1024.png`.
 Keep it exactly 1024×1024. Packaging must generate the full ICNS, declare it
@@ -69,3 +102,12 @@ runtime Dock-icon assignment.
 - Never commit signing identities, team IDs, keychain passwords, notary passwords, API keys, printer credentials, or captured documents.
 - Bind advertised service intentionally and validate IPP sizes/types before allocation.
 - Temporary print data uses owner-only permissions and is deleted on completion or cancellation.
+
+## User documentation
+
+- Keep README installation, upgrade, uninstall, first-run approval, and
+  troubleshooting instructions synchronized with app and agent lifecycle changes.
+- Document user-visible errors with their exact recovery path, especially
+  Background Items approval and conflicting printer queues.
+- Never instruct users to add the virtual printer manually; a live agent owns and
+  automatically registers it.
