@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.9 — 2026-08-06
+
+- Rewrite the CUPS bridge in memory-safe Swift. The compiled C target is gone;
+  libcups is now consumed through a header-only system-library import, and all
+  bridge logic (discovery, capabilities, media geometry, submission, job state,
+  queue administration) lives in Swift with scoped pointer ownership.
+- Add a live capability/media smoke test that exercises the new bridge against
+  the machine's configured destination.
+
 ## 0.1.8 — 2026-08-05
 
 - Keep the background print agent out of the Dock: the bundle now declares
