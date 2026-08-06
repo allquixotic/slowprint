@@ -7,6 +7,12 @@ private final class SlowprintApplicationDelegate: NSObject, NSApplicationDelegat
     private var isPreparingForTermination = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // The shared Info.plist declares LSUIElement so the bundled background
+        // agent can never claim a Dock tile when AppKit checks it in to
+        // Launch Services. The GUI alone opts back in to regular activation,
+        // so Dock and menu-bar presence last exactly as long as this process.
+        NSApplication.shared.setActivationPolicy(.regular)
+        NSApplication.shared.activate()
         guard
             let iconURL = Bundle.main.url(
                 forResource: "slowprint",

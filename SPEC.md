@@ -52,6 +52,7 @@
 21. Packaging scratch app bundles live only under a hidden build directory, and the shipped app prohibits multiple simultaneous GUI instances so one installed slowprint app is the only user-visible configuration surface.
 22. Closing the last configuration window terminates the GUI process without stopping or unregistering the background agent.
 23. Configuration controls mutate observable state synchronously, persistence writes execute in edit order off the main thread, and app termination waits for the latest queued write before exiting.
+24. The background agent never occupies the Dock: the shared bundle declares `LSUIElement`, agent sources stay free of UI frameworks, and only the running configuration GUI restores regular activation (Dock icon and menu bar) for its own lifetime.
 
 ## §V Verification
 
@@ -82,6 +83,7 @@
 25. `TestV25_SingleVisibleApplication` requires hidden packaging scratch output, cleanup of the obsolete visible build bundle, and the `LSMultipleInstancesProhibited` app declaration.
 26. `TestV26_ApplicationTermination` requires last-window close termination and a delayed termination reply that flushes configuration without stopping the background service.
 27. Persistence tests use a delayed mock store to prove queued snapshots save in edit order and flush leaves the latest Seconds value on disk; a source regression test rejects an asynchronously scheduled delay binding.
+28. `TestV28_BackgroundAgentDockPolicy` requires the `LSUIElement` bundle declaration, the GUI's explicit promotion to regular activation plus activation at launch, and no AppKit import anywhere in agent sources.
 
 ## §T Tasks
 
@@ -100,6 +102,7 @@
 | T11 | x | Move listener and queue ownership to a persistent per-user LaunchAgent with native XPC lifecycle control. (§I17–§I20, §V17–§V20) |
 | T12 | x | Mirror the selected destination’s media geometry in the virtual queue and refresh it when the destination changes. (§I16, §V24) |
 | T13 | x | Eliminate duplicate indexed app copies, make GUI termination deterministic, and persist the latest settings edit before exit. (§I21–§I23, §V25–§V27) |
+| T14 | x | Keep the background agent out of the Dock while the GUI claims Dock and menu-bar presence only for its own lifetime. (§I24, §V28) |
 
 ## §B Bugs
 
@@ -117,3 +120,4 @@
 | B10 | 2026-07-24 | Release packaging assembled `build/slowprint.app` in a non-hidden repository directory, so Spotlight and Launch Services indexed it alongside the installed app. | V25 |
 | B11 | 2026-07-24 | Two independently launchable app copies made quitting one GUI appear ineffective, while closing its last window intentionally left the configuration process alive with no visible distinction from the background agent. | V26 |
 | B12 | 2026-07-24 | The Seconds binding deferred both its observable mutation and whole-configuration save into unordered unstructured tasks, and termination did not flush pending work, allowing an older/default snapshot to reappear after edits or relaunch. | V27 |
+| B13 | 2026-08-05 | The agent executable ran inside the `APPL` bundle whose Info.plist lacked `LSUIElement`; its first print job pulled AppKit in through PDFKit, checked the process into Launch Services as a Foreground app, and the KeepAlive daemon held that Dock tile permanently. | V28 |
