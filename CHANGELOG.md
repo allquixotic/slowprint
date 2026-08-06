@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8 — 2026-08-05
+
+- Keep the background print agent out of the Dock: the bundle now declares
+  `LSUIElement`, and the configuration GUI claims Dock and menu-bar presence
+  only while it is running.
+
 ## 0.1.7 — 2026-07-24
 
 - Keep packaging scratch bundles hidden so macOS indexes only the installed app.
