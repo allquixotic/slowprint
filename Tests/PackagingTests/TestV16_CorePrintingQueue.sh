@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BRIDGE="$ROOT/Sources/CCUPSBridge/SlowprintCUPSBridge.c"
+BRIDGE="$ROOT/Sources/SlowprintCUPS/CUPSBridge.swift"
 AGENT_RUNTIME="$ROOT/Sources/SlowprintAgentKit/SlowprintAgentRuntime.swift"
 PACKAGE_SCRIPT="$ROOT/scripts/package.sh"
 PPD="$ROOT/packaging/slowprint.ppd"

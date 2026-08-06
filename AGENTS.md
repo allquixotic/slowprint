@@ -25,7 +25,10 @@ Rules apply to whole repository.
 - `SlowprintIPP`: IPP codec, HTTP transport, service protocol. No CUPS or UI.
 - `SlowprintPDF`: PDFKit page counting and tiny child-document slicing. It
   consumes `PayloadSnapshot` values but does not own source-payload storage.
-- `SlowprintCUPS`: configured-printer discovery, capabilities, submission, and status through in-process CUPS bridge.
+- `SlowprintCUPS`: configured-printer discovery, capabilities, submission, and
+  status through the in-process Swift CUPS bridge (`CUPSBridge.swift`). Every
+  libcups object is owned and released inside the bridge call that created it;
+  raw pointers never escape a bridge function.
 - `SlowprintEngine`: serial source-job coordination, destination completion,
   cancellation, payload cleanup, and thermal pacing. No UI or service registration.
 - `SlowprintAgentControl`: `SMAppService` registration, same-user XPC contracts,
@@ -34,7 +37,8 @@ Rules apply to whole repository.
   media-geometry refresh, and graceful shutdown composition.
 - `SlowprintAgent`: embedded per-user LaunchAgent executable and process lifetime.
 - `SlowprintApp`: SwiftUI composition root. No protocol parsing or C pointer ownership.
-- `CCUPSBridge`: smallest safe C surface over system CUPS. Every copied object needs paired free path.
+- `CCUPS`: system-library import of the libcups headers only. No compiled C
+  sources; do not reintroduce a C target for bridge logic.
 
 Dependencies point to exact reviewed versions. When changing a dependency, update
 `Package.swift`, `Package.resolved`, notices when applicable, and tests together.

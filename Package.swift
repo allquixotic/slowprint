@@ -29,10 +29,9 @@ let package = Package(
         ),
     ],
     targets: [
-        .target(
-            name: "CCUPSBridge",
-            publicHeadersPath: "include",
-            linkerSettings: [.linkedLibrary("cups")]
+        .systemLibrary(
+            name: "CCUPS",
+            path: "Sources/CCUPS"
         ),
         .target(
             name: "SlowprintCore",
@@ -55,7 +54,7 @@ let package = Package(
         ),
         .target(
             name: "SlowprintCUPS",
-            dependencies: ["SlowprintCore", "CCUPSBridge"],
+            dependencies: ["SlowprintCore", "CCUPS"],
             swiftSettings: strictSwift
         ),
         .target(

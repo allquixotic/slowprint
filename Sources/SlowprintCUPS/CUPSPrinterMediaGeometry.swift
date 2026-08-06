@@ -1,4 +1,3 @@
-import CCUPSBridge
 import Foundation
 import SlowprintCore
 
@@ -63,45 +62,30 @@ public struct CUPSPrinterMediaGeometryProvider: PrinterMediaGeometryProviding {
     private static func copyMediaCatalog(
         for printer: PrinterDescriptor
     ) throws -> PrinterMediaCatalog {
-        var list = SPMediaList()
-        var errorPointer: UnsafeMutablePointer<CChar>?
-        defer {
-            sp_free_media(&list)
-            sp_free_error(errorPointer)
-        }
-
-        let success = printer.id.rawValue.withCString { printerID in
-            sp_copy_media(printerID, &list, &errorPointer)
-        }
-        guard success != 0 else {
-            throw CUPSBridgeSupport.bridgeError(errorPointer)
-        }
-        guard let items = list.items, list.count > 0 else {
+        let items = try CUPSBridge.copyMedia(printerIdentifier: printer.id.rawValue)
+        guard !items.isEmpty else {
             throw QueueDescriptorError.noMedia
         }
 
         var media: [PrinterMediaGeometry] = []
         var defaultMediaName: String?
-        for index in 0 ..< Int(list.count) {
-            let item = items[index]
-            guard let ppdName = CUPSBridgeSupport.string(item.ppd_name),
-                  let displayName = CUPSBridgeSupport.string(item.display_name)
-            else {
+        for item in items {
+            guard !item.ppdName.isEmpty, !item.displayName.isEmpty else {
                 throw CUPSError.operation("Printer returned an invalid media name.")
             }
             let geometry = PrinterMediaGeometry(
-                ppdName: ppdName,
-                displayName: displayName,
-                widthPoints: points(item.width),
-                heightPoints: points(item.length),
-                leftMarginPoints: points(item.left),
-                bottomMarginPoints: points(item.bottom),
-                rightMarginPoints: points(item.right),
-                topMarginPoints: points(item.top)
+                ppdName: item.ppdName,
+                displayName: item.displayName,
+                widthPoints: points(item.widthHundredthsMM),
+                heightPoints: points(item.lengthHundredthsMM),
+                leftMarginPoints: points(item.leftHundredthsMM),
+                bottomMarginPoints: points(item.bottomHundredthsMM),
+                rightMarginPoints: points(item.rightHundredthsMM),
+                topMarginPoints: points(item.topHundredthsMM)
             )
             media.append(geometry)
-            if item.is_default != 0 {
-                defaultMediaName = ppdName
+            if item.isDefault {
+                defaultMediaName = item.ppdName
             }
         }
 

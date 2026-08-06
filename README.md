@@ -65,7 +65,7 @@ slowprint excludes itself from destination choices by stable ID, queue name, URI
 | `SlowprintIPP` | Binary IPP codec, nonblocking HTTP server, job/service operations |
 | `SlowprintPDF` | PDFKit page counting and tiny child-document slicing from Core payload snapshots |
 | `SlowprintCUPS` | Destination discovery, capabilities, media geometry, queue descriptor generation, submission, and status |
-| `CCUPSBridge` | Small ownership-audited C bridge over system libcups |
+| `CCUPS` | System-library import of libcups headers; all bridge logic lives in memory-safe Swift inside `SlowprintCUPS` |
 | `SlowprintEngine` | Serial source-job coordination, destination completion, cancellation, payload cleanup, and thermal pacing |
 | `SlowprintAgentControl` | `SMAppService` lifecycle and same-user XPC contracts |
 | `SlowprintAgentKit` | Agent-owned listener, coordinator, queue, and graceful shutdown |
@@ -163,14 +163,14 @@ Packaging automatically discovers a Developer ID Application identity and, when 
 export SLOWPRINT_CODESIGN_IDENTITY='Developer ID Application: …'
 export SLOWPRINT_INSTALLER_IDENTITY='Developer ID Installer: …'
 export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
-just release 0.1.8
+just release 0.1.9
 ```
 
-`just notarize 0.1.8` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
+`just notarize 0.1.9` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
 
-`just release 0.1.8` requires all three identities/profile values, whether discovered or explicitly supplied, and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+`just release 0.1.9` requires all three identities/profile values, whether discovered or explicitly supplied, and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
 
-`just dmg 0.1.8` and `just pkg 0.1.8` are local packaging checks, not distribution releases. They use matching identities from the keychain when available; otherwise the app is ad-hoc signed and the PKG may be unsigned. Only the notarize/release recipes claim notarized, stapled artifacts.
+`just dmg 0.1.9` and `just pkg 0.1.9` are local packaging checks, not distribution releases. They use matching identities from the keychain when available; otherwise the app is ad-hoc signed and the PKG may be unsigned. Only the notarize/release recipes claim notarized, stapled artifacts.
 
 An ad-hoc bundle can still be built on a Mac without a signing identity, but Tahoe may reject its managed `SMAppService` agent. `just install-user` automatically uses an available Developer ID or Apple Development identity so local agent testing works when either certificate is installed.
 

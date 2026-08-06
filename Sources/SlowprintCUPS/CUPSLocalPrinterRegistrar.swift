@@ -1,4 +1,3 @@
-import CCUPSBridge
 import Foundation
 
 public struct LocalPrinterRegistration: Equatable, Sendable {
@@ -43,42 +42,17 @@ public struct CUPSLocalPrinterRegistrationBackend: LocalPrinterRegistrationBacke
 
     public func ensureLocalPrinter(_ registration: LocalPrinterRegistration) async throws {
         try await Task.detached(priority: .utility) {
-            var errorPointer: UnsafeMutablePointer<CChar>?
-            defer {
-                sp_free_error(errorPointer)
-            }
-
-            let succeeded = registration.name.withCString { name in
-                registration.deviceURI.withCString { deviceURI in
-                    registration.driverDescriptorURL.path.withCString { ppdPath in
-                        sp_ensure_local_printer(
-                            name,
-                            deviceURI,
-                            ppdPath,
-                            &errorPointer
-                        )
-                    }
-                }
-            }
-            guard succeeded != 0 else {
-                throw CUPSBridgeSupport.bridgeError(errorPointer)
-            }
+            try CUPSBridge.ensureLocalPrinter(
+                name: registration.name,
+                deviceURI: registration.deviceURI,
+                descriptorPath: registration.driverDescriptorURL.path
+            )
         }.value
     }
 
     public func removeOwnedPrinter(named name: String) async throws {
         try await Task.detached(priority: .utility) {
-            var errorPointer: UnsafeMutablePointer<CChar>?
-            defer {
-                sp_free_error(errorPointer)
-            }
-
-            let succeeded = name.withCString { printerName in
-                sp_remove_owned_local_printer(printerName, &errorPointer)
-            }
-            guard succeeded != 0 else {
-                throw CUPSBridgeSupport.bridgeError(errorPointer)
-            }
+            try CUPSBridge.removeOwnedLocalPrinter(name: name)
         }.value
     }
 }

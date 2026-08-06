@@ -84,6 +84,7 @@
 26. `TestV26_ApplicationTermination` requires last-window close termination and a delayed termination reply that flushes configuration without stopping the background service.
 27. Persistence tests use a delayed mock store to prove queued snapshots save in edit order and flush leaves the latest Seconds value on disk; a source regression test rejects an asynchronously scheduled delay binding.
 28. `TestV28_BackgroundAgentDockPolicy` requires the `LSUIElement` bundle declaration, the GUI's explicit promotion to regular activation plus activation at launch, and no AppKit import anywhere in agent sources.
+29. A live `SlowprintCUPSTests` scaffold test decodes capabilities and media geometry for a configured destination through the Swift CUPS bridge, exercising scheduler connection, destination info, and fixed-size media-name decoding.
 
 ## §T Tasks
 
@@ -103,6 +104,7 @@
 | T12 | x | Mirror the selected destination’s media geometry in the virtual queue and refresh it when the destination changes. (§I16, §V24) |
 | T13 | x | Eliminate duplicate indexed app copies, make GUI termination deterministic, and persist the latest settings edit before exit. (§I21–§I23, §V25–§V27) |
 | T14 | x | Keep the background agent out of the Dock while the GUI claims Dock and menu-bar presence only for its own lifetime. (§I24, §V28) |
+| T15 | x | Rewrite the C CUPS bridge as memory-safe Swift in `SlowprintCUPS` over a `CCUPS` system-library import of system libcups, preserving bridge ownership semantics. (§I9, §V29) |
 
 ## §B Bugs
 
