@@ -7,10 +7,9 @@ private final class SlowprintApplicationDelegate: NSObject, NSApplicationDelegat
     private var isPreparingForTermination = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // The shared Info.plist declares LSUIElement so the bundled background
-        // agent can never claim a Dock tile when AppKit checks it in to
-        // Launch Services. The GUI alone opts back in to regular activation,
-        // so Dock and menu-bar presence last exactly as long as this process.
+        // Only the configuration GUI opts in to a Dock tile. The separately
+        // identified helper stays background-only even when PDFKit checks it
+        // in to Launch Services.
         NSApplication.shared.setActivationPolicy(.regular)
         NSApplication.shared.activate()
         guard
@@ -28,7 +27,8 @@ private final class SlowprintApplicationDelegate: NSObject, NSApplicationDelegat
     func applicationShouldTerminateAfterLastWindowClosed(
         _ sender: NSApplication
     ) -> Bool {
-        true
+        sender.setActivationPolicy(.accessory)
+        return true
     }
 
     func applicationShouldTerminate(

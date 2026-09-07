@@ -20,5 +20,9 @@ rg -q 'ConfigurationSaveQueue' "$MODEL" || {
   echo "V27 failed: model does not serialize configuration writes."
   exit 1
 }
+rg -Fq '.disabled(model.isLoadingConfiguration)' "$VIEW" || {
+  echo "V32 failed: controls accept edits before saved settings finish loading."
+  exit 1
+}
 
 echo "V27 configuration persistence regression passed."

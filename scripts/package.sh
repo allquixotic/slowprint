@@ -6,10 +6,11 @@ source "$ROOT/scripts/lib/app_icon.sh"
 source "$ROOT/scripts/lib/release_artifacts.sh"
 source "$ROOT/scripts/lib/signing_identity.sh"
 MODE="${1:-bundle}"
-VERSION="${2:-0.1.9}"
+VERSION="${2:-0.1.10}"
 BUILD_DIR="$ROOT/.build/slowprint-packaging"
 DIST_DIR="$ROOT/dist"
 APP="$BUILD_DIR/slowprint.app"
+AGENT_APP="$APP/Contents/Helpers/slowprint-agent.app"
 LEGACY_APP="$ROOT/build/slowprint.app"
 DMG="$DIST_DIR/slowprint-${VERSION}.dmg"
 PKG="$DIST_DIR/slowprint-${VERSION}.pkg"
@@ -52,11 +53,14 @@ build_bundle() {
 
   mkdir -p \
     "$APP/Contents/MacOS" \
+    "$AGENT_APP/Contents/MacOS" \
     "$APP/Contents/Resources" \
     "$APP/Contents/Library/LaunchAgents"
   install -m 0755 "$BIN_DIR/slowprint" "$APP/Contents/MacOS/slowprint"
   install -m 0755 "$BIN_DIR/slowprint-agent" \
-    "$APP/Contents/MacOS/slowprint-agent"
+    "$AGENT_APP/Contents/MacOS/slowprint-agent"
+  install -m 0644 "$ROOT/packaging/Agent-Info.plist" \
+    "$AGENT_APP/Contents/Info.plist"
   install -m 0644 "$ROOT/packaging/Info.plist" "$APP/Contents/Info.plist"
   install -m 0644 "$ROOT/packaging/PrivacyInfo.xcprivacy" \
     "$APP/Contents/Resources/PrivacyInfo.xcprivacy"
@@ -73,6 +77,10 @@ build_bundle() {
     "$APP/Contents/Info.plist"
   plutil -replace CFBundleVersion -string "${SLOWPRINT_BUILD_NUMBER:-1}" \
     "$APP/Contents/Info.plist"
+  plutil -replace CFBundleShortVersionString -string "$VERSION" \
+    "$AGENT_APP/Contents/Info.plist"
+  plutil -replace CFBundleVersion -string "${SLOWPRINT_BUILD_NUMBER:-1}" \
+    "$AGENT_APP/Contents/Info.plist"
   # Source downloads can carry quarantine/resource-fork xattrs. Strip them
   # before signing so PKG payloads contain no AppleDouble `._` sidecars.
   xattr -cr "$APP"
@@ -80,19 +88,24 @@ build_bundle() {
 
   if [[ -n "$CODESIGN_IDENTITY" ]]; then
     echo "Signing app with configured Developer ID Application identity…"
+    # SMAppService retains the helper's signing identifier as a launch
+    # constraint across upgrades. Its new bundle identifier separates Launch
+    # Services identity without changing that reviewed executable identity.
     codesign --force --options runtime --timestamp \
+      --identifier slowprint-agent \
       --sign "$CODESIGN_IDENTITY" \
-      "$APP/Contents/MacOS/slowprint-agent"
+      "$AGENT_APP"
     codesign --force --options runtime --timestamp \
       --entitlements "$ENTITLEMENTS" \
       --sign "$CODESIGN_IDENTITY" "$APP"
   else
     echo "No suitable keychain identity found; applying local ad-hoc signature."
     echo "Note: macOS Tahoe may reject an ad-hoc signed SMAppService agent."
-    codesign --force --sign - "$APP/Contents/MacOS/slowprint-agent"
+    codesign --force --identifier slowprint-agent --sign - "$AGENT_APP"
     codesign --force --sign - "$APP"
   fi
   codesign --verify --deep --strict --verbose=4 "$APP"
+  bash "$ROOT/Tests/PackagingTests/TestV30_AgentBundleIdentity.sh" "$APP"
   echo "App bundle: $APP"
 }
 

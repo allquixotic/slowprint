@@ -73,9 +73,11 @@ For an app release, keep the version defaults in `packaging/Info.plist`,
   agent. Preserve the idempotent stale-queue fallback for an unreachable agent.
 - Keep packaging scratch app bundles under the hidden `.build` tree and prohibit
   simultaneous GUI instances. Never recreate a Spotlight-visible development app.
-- The shared app bundle declares `LSUIElement` so the persistent agent never owns
-  a Dock tile. Keep AppKit out of agent sources; only the GUI may promote itself
-  to regular activation and activate at launch.
+- The outer app bundle declares `LSUIElement`; the nested agent bundle has a
+  distinct identifier and declares `LSBackgroundOnly`, including after PDFKit
+  initializes. Keep AppKit out of agent sources; only the GUI may promote itself
+  to regular activation while a window is open. Preserve the existing printer
+  UUID and shared configuration location across helper identity changes.
 - Printer-specific support belongs in adapter conforming to `PrinterSettingAdapter`; generic behavior must remain usable.
 - Unknown vendor settings pass through as raw IPP/CUPS strings. Do not guess semantic mappings.
 - Every advertised paper dimension and imageable area comes from the selected destination. Never add fixed virtual-printer margins or claim borderless geometry not reported by CUPS.

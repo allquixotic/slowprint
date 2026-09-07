@@ -6,7 +6,7 @@
   <key>Label</key>
   <string>com.allquixotic.slowprint.agent</string>
   <key>BundleProgram</key>
-  <string>Contents/MacOS/slowprint-agent</string>
+  <string>Contents/Helpers/slowprint-agent.app/Contents/MacOS/slowprint-agent</string>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>

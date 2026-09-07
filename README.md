@@ -33,9 +33,9 @@ slowprint instead runs a driverless IPP endpoint in a per-user background agent:
 
 Queue registration uses CUPS administration APIs in process to create a permanent, unshared queue at `ipp://127.0.0.1:8631/ipp/print`. The agent asks CUPS for the selected destination’s paper dimensions and hardware imageable areas, then generates the PDF-only queue descriptor that Core Printing uses. This makes Preview’s **Print Entire Image** scaling match the real printer instead of applying slowprint-specific margins. Changing destinations refreshes that descriptor automatically. It is not a vendor driver and has no executable filter or backend. macOS may request printer-administration authorization. No runtime shell script, `lp`, `lpadmin`, `osascript`, Python process, custom backend, kernel extension, or privileged daemon is involved.
 
-The agent is registered with Apple’s `SMAppService` framework and starts for the signed-in user at login. The configuration app communicates with it over a same-user XPC service. Quitting the app—or closing its last window—leaves printing active because only the GUI exits. The background agent never occupies the Dock; the GUI claims its Dock icon and menu bar only while its own process is running. Choosing **Stop slowprint** performs a graceful shutdown, removes the virtual queue, and unregisters the agent, so the queue exists exactly while its processor is available.
+The agent is registered with Apple’s `SMAppService` framework and starts for the signed-in user at login. The configuration app communicates with it over a same-user XPC service. Quitting the app—or closing its last window—leaves printing active because only the GUI exits. The agent has a separate, background-only bundle identity so processing PDFs never interferes with reopening the app. The GUI claims its Dock icon and menu bar while a window is open and removes them when its last window closes. Choosing **Stop slowprint** performs a graceful shutdown, removes the virtual queue, and unregisters the agent, so the queue exists exactly while its processor is available.
 
-Configuration is saved per user in `~/Library/Application Support/slowprint/configuration.json`. Controls update immediately, disk writes are serialized in edit order, and the GUI waits for the latest pending write before exiting. Packaging uses a hidden scratch directory so development bundles do not appear as extra applications in Spotlight or Launch Services.
+Configuration is saved per user in `~/Library/Application Support/slowprint/configuration.json`. Controls become available after saved settings load, then update immediately. Disk writes are serialized in edit order, and the GUI waits for the latest pending write before exiting. Each newly accepted print job uses the saved settings at acceptance; changing settings does not alter jobs already accepted. Packaging uses a hidden scratch directory so development bundles do not appear as extra applications in Spotlight or Launch Services.
 
 ## Duplex pacing
 
@@ -163,14 +163,14 @@ Packaging automatically discovers a Developer ID Application identity and, when 
 export SLOWPRINT_CODESIGN_IDENTITY='Developer ID Application: …'
 export SLOWPRINT_INSTALLER_IDENTITY='Developer ID Installer: …'
 export SLOWPRINT_NOTARY_PROFILE='slowprint-notary'
-just release 0.1.9
+just release 0.1.10
 ```
 
-`just notarize 0.1.9` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
+`just notarize 0.1.10` needs the Application identity and notary profile; it produces a signed, notarized, stapled app and DMG. If an Installer identity is also present, it includes the PKG.
 
-`just release 0.1.9` requires all three identities/profile values, whether discovered or explicitly supplied, and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
+`just release 0.1.10` requires all three identities/profile values, whether discovered or explicitly supplied, and produces both notarized containers. The release path generates a complete multi-resolution ICNS from the checked-in 1024×1024 master, embeds and validates it, signs with hardened runtime and timestamp, verifies, submits with `notarytool --wait`, staples tickets, validates staples, and runs Gatekeeper assessment. No credentials or developer identity are hard-coded.
 
-`just dmg 0.1.9` and `just pkg 0.1.9` are local packaging checks, not distribution releases. They use matching identities from the keychain when available; otherwise the app is ad-hoc signed and the PKG may be unsigned. Only the notarize/release recipes claim notarized, stapled artifacts.
+`just dmg 0.1.10` and `just pkg 0.1.10` are local packaging checks, not distribution releases. They use matching identities from the keychain when available; otherwise the app is ad-hoc signed and the PKG may be unsigned. Only the notarize/release recipes claim notarized, stapled artifacts.
 
 An ad-hoc bundle can still be built on a Mac without a signing identity, but Tahoe may reject its managed `SMAppService` agent. `just install-user` automatically uses an available Developer ID or Apple Development identity so local agent testing works when either certificate is installed.
 
@@ -190,6 +190,16 @@ If slowprint reports that background approval is required, open **System Setting
 
 ## Troubleshooting
 
+### Finder says “The application ‘slowprint.app’ is not open anymore.”
+
+Versions through 0.1.9 can confuse the background agent with the configuration app after PDF processing. Version 0.1.10 separates their identities. To upgrade an affected installation, wait for printing to finish, then run the GUI executable directly in Terminal:
+
+```sh
+/Applications/slowprint.app/Contents/MacOS/slowprint
+```
+
+For a per-user installation, use `~/Applications/slowprint.app/Contents/MacOS/slowprint`. Choose **Stop slowprint**, wait for **Stopped**, and quit. Replace the app with the new release and launch it from Applications, then choose **Start slowprint**. Saved printer and pacing settings are preserved.
+
 ### `slowprint` is missing from Preview's printer list
 
 - Confirm the sidebar says the background service is running on port 8631.
@@ -205,7 +215,7 @@ This is expected. Closing or quitting the configuration app removes its Dock ico
 
 ### Settings appear to reset
 
-Configuration is stored at `~/Library/Application Support/slowprint/configuration.json`. Use only one installed copy of the app. Current builds serialize edits and wait for the latest pending write before Quit completes.
+Configuration is stored at `~/Library/Application Support/slowprint/configuration.json`. Use only one installed copy of the app. Current builds wait for settings to load before accepting edits, serialize edits, and wait for the latest pending write before Quit completes. The Seconds value applies to newly accepted jobs. Already accepted jobs keep their original settings; let them finish or cancel them before submitting again. In duplex mode, **Per physical sheet** pauses after both sides; **Per printed side** doubles that pause after a two-sided sheet.
 
 ### The app reports a conflicting `slowprint` queue
 

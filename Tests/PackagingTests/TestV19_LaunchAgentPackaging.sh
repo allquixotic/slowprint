@@ -16,14 +16,15 @@ test -f "$AGENT_PLIST"
 test "$(plutil -extract Label raw "$AGENT_PLIST")" = \
   "com.allquixotic.slowprint.agent"
 test "$(plutil -extract BundleProgram raw "$AGENT_PLIST")" = \
-  "Contents/MacOS/slowprint-agent"
+  "Contents/Helpers/slowprint-agent.app/Contents/MacOS/slowprint-agent"
 test "$(plutil -extract RunAtLoad raw "$AGENT_PLIST")" = "true"
 test "$(plutil -extract KeepAlive raw "$AGENT_PLIST")" = "true"
 plutil -convert json -o - "$AGENT_PLIST" \
   | jq -e '.MachServices["com.allquixotic.slowprint.agent"] == true' >/dev/null
 
 rg -q '\$BIN_DIR/slowprint-agent' "$PACKAGE_SCRIPT"
-test "$(rg -c 'Contents/MacOS/slowprint-agent' "$PACKAGE_SCRIPT")" -ge 3
+rg -Fq '"$AGENT_APP/Contents/MacOS/slowprint-agent"' "$PACKAGE_SCRIPT"
+test "$(rg -c -- '--sign.*\$AGENT_APP|^      "\$AGENT_APP"' "$PACKAGE_SCRIPT")" -ge 2
 rg -q 'Contents/Library/LaunchAgents' "$PACKAGE_SCRIPT"
 rg -q 'codesign --force --options runtime --timestamp' "$PACKAGE_SCRIPT"
 

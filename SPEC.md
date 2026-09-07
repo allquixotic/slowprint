@@ -41,7 +41,7 @@
 10. App can start, stop, and restart listener without blocking main thread or leaving bound port/service registration.
 11. Persisted config decodes defensively. Invalid or obsolete choices fall back to supported defaults.
 12. Release pipeline verifies signature, submits notarization, staples ticket, and assesses artifact before success.
-13. Every app bundle declares and contains the slowprint ICNS resource, and the running app installs that image as its application icon for Dock and window identity.
+13. Configuration app bundle declares and contains slowprint ICNS; running GUI assigns it for Dock and window identity. Background-only helper requires no icon.
 14. Pause duration uses one native numeric Stepper labeled `Seconds`, aligned as a standard Form row, constrained to 0–3,600 seconds, with no duplicate visible unit label.
 15. The IPP listener uses fixed loopback address `127.0.0.1:8631`. Registration creates or repairs one permanent, unshared `slowprint` queue using the bundled driverless queue descriptor. An unrelated conflicting queue produces an actionable error and is never overwritten.
 16. Standard Core Printing must instantiate the registered queue, and Preview’s printer popup must expose it as `slowprint`. A temporary/discovered CUPS destination or `lpstat` visibility alone does not satisfy registration.
@@ -51,8 +51,8 @@
 20. Start/stop intent persists. A stopped agent stays stopped across app launches; an enabled agent starts at login and loads shared persisted print configuration for each accepted source job.
 21. Packaging scratch app bundles live only under a hidden build directory, and the shipped app prohibits multiple simultaneous GUI instances so one installed slowprint app is the only user-visible configuration surface.
 22. Closing the last configuration window terminates the GUI process without stopping or unregistering the background agent.
-23. Configuration controls mutate observable state synchronously, persistence writes execute in edit order off the main thread, and app termination waits for the latest queued write before exiting.
-24. The background agent never occupies the Dock: the shared bundle declares `LSUIElement`, agent sources stay free of UI frameworks, and only the running configuration GUI restores regular activation (Dock icon and menu bar) for its own lifetime.
+23. Configuration controls remain disabled until saved settings load, then mutate observable state synchronously. Persistence writes execute in edit order off main thread; termination flushes latest queued write.
+24. Outer bundle declares `LSUIElement`; GUI restores regular activation only while windows remain open. Agent sources import no AppKit; nested helper bundle declares distinct identifier and `LSBackgroundOnly`, including after PDFKit initializes. Helper preserves existing printer UUID and shared configuration path across migration.
 
 ## §V Verification
 
@@ -85,6 +85,10 @@
 27. Persistence tests use a delayed mock store to prove queued snapshots save in edit order and flush leaves the latest Seconds value on disk; a source regression test rejects an asynchronously scheduled delay binding.
 28. `TestV28_BackgroundAgentDockPolicy` requires the `LSUIElement` bundle declaration, the GUI's explicit promotion to regular activation plus activation at launch, and no AppKit import anywhere in agent sources.
 29. A live `SlowprintCUPSTests` scaffold test decodes capabilities and media geometry for a configured destination through the Swift CUPS bridge, exercising scheduler connection, destination info, and fixed-size media-name decoding.
+30. `TestV30_AgentBundleIdentity` checks nested helper identity, background policy, LaunchAgent executable path, synchronized versions, and built-bundle signatures. Live release check initializes agent PDFKit without printing, then repeatedly opens/closes GUI through Launch Services; agent keeps distinct identity, listener, queue, and no Dock tile.
+31. `TestV31_PersistedPacing` saves ordered UI-style snapshots to JSON, reads through separate agent store, and checks actual coordinator event order for zero/fractional/180/3,600-second delays, all duplex modes, both pause bases, completion-before-delay, and no trailing pause. Edits after acceptance affect future jobs only.
+32. `TestV32_ConfigurationStartup` suspends initial load, verifies loading state, then edits model and flushes termination; fresh model reloads latest delay, duplex, and pause basis. View regression requires controls disabled during loading.
+33. Built helper retains `slowprint-agent` code-signing identifier while its bundle identifier differs from GUI. `TestV30_AgentBundleIdentity` checks signature identifier; live upgrade verifies existing SMAppService launch constraints still accept helper.
 
 ## §T Tasks
 
@@ -105,6 +109,7 @@
 | T13 | x | Eliminate duplicate indexed app copies, make GUI termination deterministic, and persist the latest settings edit before exit. (§I21–§I23, §V25–§V27) |
 | T14 | x | Keep the background agent out of the Dock while the GUI claims Dock and menu-bar presence only for its own lifetime. (§I24, §V28) |
 | T15 | x | Rewrite the C CUPS bridge as memory-safe Swift in `SlowprintCUPS` over a `CCUPS` system-library import of system libcups, preserving bridge ownership semantics. (§I9, §V29) |
+| T16 | x | Isolate LaunchAgent bundle identity, preserve invisible background printing, and verify settings from UI model through disk to coordinator. (§I20–§I24, §V30–§V33) |
 
 ## §B Bugs
 
@@ -123,3 +128,7 @@
 | B11 | 2026-07-24 | Two independently launchable app copies made quitting one GUI appear ineffective, while closing its last window intentionally left the configuration process alive with no visible distinction from the background agent. | V26 |
 | B12 | 2026-07-24 | The Seconds binding deferred both its observable mutation and whole-configuration save into unordered unstructured tasks, and termination did not flush pending work, allowing an older/default snapshot to reappear after edits or relaunch. | V27 |
 | B13 | 2026-08-05 | The agent executable ran inside the `APPL` bundle whose Info.plist lacked `LSUIElement`; its first print job pulled AppKit in through PDFKit, checked the process into Launch Services as a Foreground app, and the KeepAlive daemon held that Dock tile permanently. | V28 |
+| B14 | 2026-09-07 | PDFKit registered agent under GUI bundle identifier; Launch Services redirected app opens to background process and returned -600, displaying “The application ‘slowprint.app’ is not open anymore.” | V30 |
+| B15 | 2026-09-07 | Settings controls accepted edits before asynchronous initial load returned; loaded snapshot could overwrite those edits. Existing ordered persistence and pacing arithmetic verified correct. | V31, V32 |
+| B16 | 2026-09-07 | Nested helper signing defaulted to new bundle identifier, but macOS retained old signing identifier in SMAppService launch constraint and rejected upgraded executable. | V33 |
+| B17 | 2026-09-07 | Signature regression check used early-exiting `rg -q` under `pipefail`; producer could receive SIGPIPE despite matching identifier. Consume complete signature output. | V33 |

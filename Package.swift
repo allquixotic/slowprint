@@ -103,6 +103,11 @@ let package = Package(
             swiftSettings: strictSwift
         ),
         .testTarget(
+            name: "SlowprintAppTests",
+            dependencies: ["SlowprintApp"],
+            swiftSettings: strictSwift
+        ),
+        .testTarget(
             name: "SlowprintCoreTests",
             dependencies: ["SlowprintCore"],
             swiftSettings: strictSwift

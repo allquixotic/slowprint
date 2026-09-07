@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.10 — 2026-09-07
+
+- Fix Finder's “application is not open anymore” error after printing by giving
+  the embedded agent its own background-only bundle identity.
+- Remove the GUI's Dock icon when its last window closes while the agent and
+  virtual printer remain available. Preserve the existing printer identity.
+- Disable settings until saved configuration loads, preventing early edits from
+  being overwritten during launch. Show busy state during destination changes.
+- Verify saving, reloading, and processing delays across simplex, duplex,
+  per-sheet, and per-impression modes, including fractional and zero delays.
+
 ## 0.1.9 — 2026-08-06
 
 - Rewrite the CUPS bridge in memory-safe Swift. The compiled C target is gone;

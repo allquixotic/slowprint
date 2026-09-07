@@ -25,6 +25,7 @@ bash -n scripts/bootstrap.sh scripts/check.sh scripts/package.sh \
   Tests/PackagingTests/TestV26_ApplicationTermination.sh \
   Tests/PackagingTests/TestV27_ConfigurationPersistence.sh \
   Tests/PackagingTests/TestV28_BackgroundAgentDockPolicy.sh \
+  Tests/PackagingTests/TestV30_AgentBundleIdentity.sh \
   Tests/PackagingTests/TestV13_AppIconPackaging.sh \
   Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
 bash Tests/PackagingTests/TestV12_ReleaseArtifactCleanup.sh
@@ -37,7 +38,9 @@ bash Tests/PackagingTests/TestV25_SingleVisibleApplication.sh
 bash Tests/PackagingTests/TestV26_ApplicationTermination.sh
 bash Tests/PackagingTests/TestV27_ConfigurationPersistence.sh
 bash Tests/PackagingTests/TestV28_BackgroundAgentDockPolicy.sh
+bash Tests/PackagingTests/TestV30_AgentBundleIdentity.sh
 plutil -lint packaging/Info.plist packaging/slowprint.entitlements \
+  packaging/Agent-Info.plist \
   packaging/PrivacyInfo.xcprivacy \
   packaging/com.allquixotic.slowprint.agent.plist >/dev/null
 

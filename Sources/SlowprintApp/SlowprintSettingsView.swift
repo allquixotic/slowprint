@@ -91,6 +91,12 @@ struct SlowprintSettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .disabled(model.isLoadingConfiguration)
+        .overlay {
+            if model.isLoadingConfiguration {
+                ProgressView("Loading settings…")
+            }
+        }
         .navigationTitle("Print pacing")
     }
 

@@ -22,5 +22,9 @@ if rg -q 'import AppKit' "$AGENT_SOURCES"; then
   echo "V28 failed: agent sources import AppKit; the agent must stay UI-free."
   exit 1
 fi
+rg -Fq 'setActivationPolicy(.accessory)' "$APP" || {
+  echo "V28 failed: GUI keeps its Dock tile while flushing after last-window close."
+  exit 1
+}
 
 echo "V28 background agent dock policy regression passed."

@@ -77,6 +77,10 @@ enum SlowprintAgentMain {
 
     private static func serviceUUID() -> UUID {
         let defaults = UserDefaults.standard
+        // Before the helper had its own bundle identity, this UUID lived in
+        // the GUI's defaults domain. Keep the advertised printer identity
+        // stable across that packaging migration.
+        defaults.addSuite(named: "com.allquixotic.slowprint")
         if let stored = defaults.string(forKey: "slowprint.serviceUUID"),
            let value = UUID(uuidString: stored)
         {

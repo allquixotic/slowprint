@@ -35,6 +35,7 @@ final class SlowprintAppModel {
     var jobs: [SourceJobSnapshot] = []
     var serviceState: ServiceState = .stopped
     var isRefreshing = false
+    private(set) var isLoadingConfiguration = true
     var errorMessage: String?
     private(set) var isAgentRegistered = false
 
@@ -42,34 +43,51 @@ final class SlowprintAppModel {
         isAgentRegistered || serviceState.isRunning || serviceState == .starting
     }
 
-    @ObservationIgnored private let configurationStore: JSONConfigurationStore
-    @ObservationIgnored private let catalog = CUPSPrinterCatalog()
-    @ObservationIgnored private let capabilityProvider = CUPSPrinterCapabilityProvider()
+    @ObservationIgnored private let configurationStore: any ConfigurationPersisting
+    @ObservationIgnored private let catalog: any PrinterCataloging
+    @ObservationIgnored private let capabilityProvider: any PrinterCapabilityProviding
     @ObservationIgnored private let adapterRegistry = PrinterAdapterRegistry.standard
     @ObservationIgnored private let agentController: SlowprintAgentController
     @ObservationIgnored private let configurationSaveQueue: ConfigurationSaveQueue
     @ObservationIgnored private var pollingTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
-    init() {
+    convenience init() {
         let configurationURL = URL.applicationSupportDirectory
             .appending(component: "slowprint", directoryHint: .isDirectory)
             .appending(component: "configuration.json", directoryHint: .notDirectory)
         let store = JSONConfigurationStore(url: configurationURL)
-        configurationStore = store
-        configurationSaveQueue = ConfigurationSaveQueue(store: store)
-        agentController = SlowprintAgentController(
-            service: SystemAgentServiceRegistration(),
-            client: SlowprintAgentXPCClient(),
-            queueRemover: CUPSAgentQueueRemover(),
-            intentStore: UserDefaultsAgentIntentStore()
+        self.init(
+            configurationStore: store,
+            catalog: CUPSPrinterCatalog(),
+            capabilityProvider: CUPSPrinterCapabilityProvider(),
+            agentController: SlowprintAgentController(
+                service: SystemAgentServiceRegistration(),
+                client: SlowprintAgentXPCClient(),
+                queueRemover: CUPSAgentQueueRemover(),
+                intentStore: UserDefaultsAgentIntentStore()
+            )
         )
+    }
+
+    init(
+        configurationStore: any ConfigurationPersisting,
+        catalog: any PrinterCataloging,
+        capabilityProvider: any PrinterCapabilityProviding,
+        agentController: SlowprintAgentController
+    ) {
+        self.configurationStore = configurationStore
+        self.catalog = catalog
+        self.capabilityProvider = capabilityProvider
+        self.agentController = agentController
+        configurationSaveQueue = ConfigurationSaveQueue(store: configurationStore)
     }
 
     func start() async {
         guard !hasStarted else { return }
         hasStarted = true
         configuration = await configurationStore.load()
+        isLoadingConfiguration = false
         await refreshPrinters()
         await startServiceIfDesired()
         startPolling()
@@ -99,7 +117,9 @@ final class SlowprintAppModel {
     }
 
     func selectDestination(_ id: PrinterID?) async {
-        guard configuration.destinationID != id else { return }
+        guard !isRefreshing, configuration.destinationID != id else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
         configuration.destinationID = id
         configuration.selectedValues = [:]
         do {
